@@ -177,7 +177,7 @@ privé puzzelrepo staan. Alle scripts (`serve`, `build-android`, `build-web`, `b
 
 1. de map in de variabele `MURDOKU_PUZZLES`;
 2. `web/puzzles` in deze repo;
-3. de puzzelrepo naast deze repo: `../murdoku-puzzels/puzzles` (of `../murdoku_puzzels/puzzles`).
+3. de puzzelrepo naast deze repo: `../murdoku-puzzles/puzzles`.
 
 `node scripts/puzzles.mjs` laat zien welke map gebruikt wordt. Zonder puzzels werkt de app ook: je krijgt dan een
 zelfgemaakte voorbeeldpuzzel, en scannen of zelf invoeren werkt gewoon.

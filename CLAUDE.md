@@ -46,7 +46,7 @@ How to help:
   Studio's standard places) and says what is missing; the other scripts load it.
 - All build output goes **outside** the repo, to `../builds`.
 - The book's puzzles: `scripts/puzzles.mjs` finds them ($MURDOKU_PUZZLES, else `web/puzzles`, else the puzzle repo
-  next to this one, `../murdoku-puzzels/puzzles`); serve and all builds use it. Without puzzles the app still works.
+  next to this one, `../murdoku-puzzles/puzzles`); serve and all builds use it. Without puzzles the app still works.
 
 ## Code map
 

@@ -2,7 +2,7 @@
 // this one; the app works without them too (it then shows a made-up example puzzle). The first that exists wins:
 //   1. the folder in the environment variable MURDOKU_PUZZLES
 //   2. web/puzzles in this repo (an all-in-one copy)
-//   3. the puzzle repo next to this one: ../murdoku-puzzels/puzzles or ../murdoku_puzzels/puzzles
+//   3. the puzzle repo next to this one: ../murdoku-puzzles/puzzles (older names: murdoku-puzzels, murdoku_puzzels)
 // A puzzle folder has index.json (the list of puzzles); chapters.json and the puzzles are next to it.
 //
 // Usage:
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SIBLINGS = ['murdoku-puzzels', 'murdoku_puzzels'];
+const SIBLINGS = ['murdoku-puzzles', 'murdoku-puzzels', 'murdoku_puzzels'];
 
 export function findPuzzles(repo = REPO) {
   const env = process.env.MURDOKU_PUZZLES;

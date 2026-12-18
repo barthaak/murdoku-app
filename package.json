@@ -1,6 +1,6 @@
 {
   "name": "murdoku-scanner",
-  "version": "1.4.116",
+  "version": "1.4.117",
   "private": true,
   "description": "Scan een Murdoku-puzzel (foto/scan) en speel hem als interactieve digitale puzzel. Web-app + Android + iOS (Capacitor).",
   "license": "MIT",

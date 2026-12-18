@@ -1255,12 +1255,24 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     return ` (${[...groups.values()].map((g) => t('hAside', names(g.js), sq(g.cell), g.why, g.js.length > 1)).join('; ')})`;
   }
-  function supportWhy(st, j) {
+  // where a reason applies: "daar" when it is the only reason, else the squares it is about, so that with several
+  // reasons ("only on 7,4: ...; ...; then nobody can get there") it is clear which squares each one rules out
+  function placeOf(cells) {
+    if (!cells?.length) return t('atThere');
+    const rows = [...new Set(cells.map((x) => x[0] + 1))];
+    const cols = [...new Set(cells.map((x) => x[1] + 1))];
+    if (cells.length === 1) return t('atSquare', sq(cells[0]));
+    if (rows.length === 1) return t('atRowCols', rows[0], t('nCols', cols));
+    if (cols.length === 1) return t('atColRows', cols[0], t('nRows', rows));
+    if (cells.length <= 3) return t('atSquare', cells.map(sq).join(` ${t('and')} `));
+    return t('atThere');
+  }
+  function supportWhy(st, j, at = t('atThere')) {
     const ref = partRef(st.owner, st.ci);
     if (st.tech === 'needed') return t('rNeeded', nameOf(j), ref);
     if (st.company) return t('rSupportCompany', nameOf(st.owner), ref);
-    if (st.role) return t('rSupportRole', roleOf(st.role), ref);
-    return t('rSupport', ref);
+    if (st.role) return t('rSupportRole', roleOf(st.role), ref, at);
+    return t('rSupport', ref, at);
   }
   function reasons(steps, j) {
     const out = [];
@@ -1271,16 +1283,18 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       last.push(t('rLinesNeed', nameOf(j), t(tech === 'rowNeed' ? 'rowsWord' : 'colsWord'), lines.join(` ${t('and')} `)));
       steps = steps.filter((st) => st.tech !== tech);
     }
+    const many = steps.length > 1;
     for (const st of steps) {
       let r = '';
+      const at = many ? placeOf(st.cells) : t('atThere');
       switch (st.tech) {
         case 'block': r = t('rBlock', names(st.js)); break;
         case 'pair': r = t('rClue', nameOf(st.owner === j ? st.other : j), nameOf(st.owner)); break;
         case 'names': r = t('rNames', nameOf(st.owner === j ? st.other : st.owner)); break;
         case 'clash': r = t('rClash', nameOf(st.owner)); break;
-        case 'support': case 'needed': r = supportWhy(st, j) + asidesText(st); break;
+        case 'support': case 'needed': r = supportWhy(st, j, at) + asidesText(st); break;
         case 'role': r = st.holders.length ? t('rRoleTaken', names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1) : t('rRoleNone', roleOf(st.role)); break;
-        case 'onlyOne': r = t('rOnly', nameOf(st.owner)); break;
+        case 'onlyOne': r = t('rOnly', nameOf(st.owner), at); break;
         case 'alone': r = st.sure === false ? t('rAloneArea', nameOf(st.owner), regName(st.reg)) + asidesText(st) : t('rAloneIn', nameOf(st.owner), regName(st.reg)); break;
         case 'taken': r = t('rTaken', nameOf(st.owner), nameOf(st.other), regName(st.reg), st.sure); break;
         case 'victim': r = t('rVictim', nameOf(victimIdx)); break;

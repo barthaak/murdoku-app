@@ -124,7 +124,7 @@ async function readGist(token, id) {
   return data;
 }
 
-const EMPTY = { puzzles: {}, chapters: {}, places: {}, profiles: {}, progress: {}, recent: {}, deleted: {}, hidden: { ids: [], at: 0 } };
+const EMPTY = { puzzles: {}, chapters: {}, places: {}, profiles: {}, aliases: {}, progress: {}, recent: {}, deleted: {}, hidden: { ids: [], at: 0 } };
 // Progress written before profiles existed (an older app version) has a plain puzzle id as key: that is Bart's.
 const withProfile = (k) => (k.includes('/') ? k : `${LEGACY_PROFILE}/${k}`);
 function clean(st) {
@@ -143,6 +143,7 @@ function clean(st) {
     chapters: st?.chapters || {},
     places: st?.places || {},
     profiles: st?.profiles || {},
+    aliases: st?.aliases || {},
     progress,
     recent: st?.recent || {},
     deleted,
@@ -166,16 +167,71 @@ export function merge(a, b) {
     }
     return out;
   };
-  return {
+  return joinProfiles({
     puzzles: pick('puzzle', a.puzzles, b.puzzles),
     chapters: pick('chapter', a.chapters, b.chapters),
     places: pick('place', a.places, b.places),
     profiles: pick('profile', a.profiles, b.profiles),
+    aliases: { ...a.aliases, ...b.aliases },
     progress: pick('progress', a.progress, b.progress),
     recent: mergeRecent(a.recent, b.recent),
     deleted,
     hidden: b.hidden.at > a.hidden.at ? b.hidden : a.hidden,
+  });
+}
+
+// One player, one profile. Two devices that each made "Bart" before their sync was on have two profiles with that
+// name (each with its own id). They are joined: the oldest one stays (the same choice on every device: oldest
+// createdAt, then id), the other one's progress and recent list move to it, and `aliases` remembers the old id, so
+// a device that still has it as its chosen profile follows (see activeProfile). Names count without case or spaces.
+const nameKey = (n) => String(n || '').trim().toLowerCase();
+function joinProfiles(st) {
+  const aliases = { ...st.aliases };
+  const groups = new Map();
+  for (const p of Object.values(st.profiles)) {
+    const k = nameKey(p.name);
+    if (k) groups.set(k, [...(groups.get(k) || []), p]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const dup of list.slice(1)) aliases[dup.id] = list[0].id;
+  }
+  const to = (id) => {
+    const seen = new Set();
+    while (aliases[id] && aliases[id] !== id && !seen.has(id)) { seen.add(id); id = aliases[id]; }
+    return id;
   };
+  if (!Object.keys(aliases).length) return { ...st, aliases };
+  const deleted = { ...st.deleted };
+  const gone = (key, at) => { deleted[key] = Math.max(deleted[key] || 0, at || 0); };
+  const profiles = {};
+  for (const [id, p] of Object.entries(st.profiles)) {
+    if (to(id) === id) profiles[id] = p;
+    else gone(`profile:${id}`, p.updatedAt);
+  }
+  // "<profile>/<puzzle>" of an old id -> the same puzzle of the profile it joined
+  const moved = (k) => {
+    const i = k.indexOf('/');
+    return i < 0 ? k : to(k.slice(0, i)) + k.slice(i);
+  };
+  const progress = {};
+  for (const [k, v] of Object.entries(st.progress)) {
+    const nk = moved(k);
+    if (nk !== k) {
+      gone(`progress:${k}`, v.updatedAt);
+      if ((v.updatedAt || 0) <= (deleted[`progress:${nk}`] || 0)) continue;
+    }
+    if (!progress[nk] || (v.updatedAt || 0) > (progress[nk].updatedAt || 0)) progress[nk] = v;
+  }
+  const recent = {};
+  for (const [k, v] of Object.entries(st.recent)) {
+    const nk = moved(k);
+    const r = { ...recent[nk] };
+    for (const f of ['opened', 'hidden']) if (v[f] || r[f]) r[f] = Math.max(v[f] || 0, r[f] || 0);
+    recent[nk] = r;
+  }
+  return { ...st, profiles, aliases, progress, recent, deleted };
 }
 
 // recently opened: per puzzle the latest open and the latest removal from the list

@@ -9,6 +9,8 @@ const K_PROFILES = 'murdoku.profiles.v1';
 // book chapters: scanned ones, and the on/off switch of every chapter ({ id: chapter | {id, off} })
 const K_CHAPTERS = 'murdoku.chapters.v1';
 const K_ACTIVE = 'murdoku.profile.active';
+// profiles joined by the sync (the same name made on two devices): { old id: id it joined } (see sync.js joinProfiles)
+const K_ALIASES = 'murdoku.profileAliases.v1';
 // chapter folder of a puzzle, chosen by the user ({ puzzleId: { chapters: [ids], updatedAt } }); also for built-in
 // puzzles, which can't be changed themselves (an override copy would stop them from getting fixes)
 const K_PLACES = 'murdoku.places.v1';
@@ -115,8 +117,15 @@ export function profileList() {
 // the profile used on this device (falls back to the first one when it was removed elsewhere)
 export function activeProfile() {
   const all = loadProfiles();
-  const id = localStorage.getItem(K_ACTIVE);
+  const id = resolveProfile(localStorage.getItem(K_ACTIVE));
   return all[id] || profileList()[0] || null;
+}
+// the profile an id stands for now: itself, or the one it was joined with
+function resolveProfile(id) {
+  const aliases = read(K_ALIASES, {});
+  const seen = new Set();
+  while (id && aliases[id] && aliases[id] !== id && !seen.has(id)) { seen.add(id); id = aliases[id]; }
+  return id;
 }
 // Recently opened puzzles, per profile and synced: { "<profile>/<puzzle id>": { opened, hidden } } (times in ms).
 // "hidden" is when it was taken out of the list by hand; opening it again, or new moves after that, bring it back.
@@ -401,6 +410,7 @@ export function exportState() {
     chapters: loadUserChapters(),
     places: loadPlacements(),
     profiles: loadProfiles(),
+    aliases: read(K_ALIASES, {}),
     progress,
     recent: loadRecent(),
     deleted: read(K_DELETED, {}),
@@ -414,6 +424,10 @@ export function importState(st) {
     write(K_CHAPTERS, st.chapters || {});
     write(K_PLACES, st.places || {});
     write(K_PROFILES, st.profiles);
+    write(K_ALIASES, st.aliases || {});
+    // this device chose a profile that was joined with another one: it plays on as that one
+    const active = localStorage.getItem(K_ACTIVE);
+    if (active && resolveProfile(active) !== active) localStorage.setItem(K_ACTIVE, resolveProfile(active));
     const keep = new Set(Object.keys(st.progress).map((id) => K_PROGRESS + id));
     for (const k of allKeys()) if (k.startsWith(K_PROGRESS) && !keep.has(k)) localStorage.removeItem(k);
     for (const [id, v] of Object.entries(st.progress)) write(K_PROGRESS + id, v);

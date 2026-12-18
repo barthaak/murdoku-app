@@ -325,6 +325,9 @@ body.dark .dots i { background: #aaa; }
 .free-scan .free-alt summary { cursor: pointer; color: var(--muted, #666); font-size: .9rem; }
 .tname { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.1rem; padding: .5em .6em; }
 .name-taken { color: #9a6200; font-weight: 600; margin: .5rem 0 0; }
+.syncnote .warn { color: #9a6200; font-weight: 600; margin: .25rem 0 .5rem; }
+.syncnote .btn { margin-bottom: .75rem; }
+body.dark .syncnote .warn { color: #f3c060; }
 body.dark .name-taken { color: #f3c060; }
 body.dark .free-scan .warn { color: #f3c060; }
 

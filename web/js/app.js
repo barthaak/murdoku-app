@@ -1082,7 +1082,7 @@ function showChapters() {
 }
 
 // ---------------- settings ----------------
-function openSettings(after, { focusKey = false } = {}) {
+function openSettings(after, { focusKey = false, focusSync = false } = {}) {
   const m = modal(`<div class="modal-head"><h3>${t('settings')}</h3><button class="x" data-close>✕</button></div>
     <div class="modal-body settings-form">
       <label class="row"><span>${t('language')}</span><select name="lang"><option value="nl">Nederlands</option><option value="en">English</option></select></label>
@@ -1153,6 +1153,11 @@ function openSettings(after, { focusKey = false } = {}) {
   for (const k of ['model', 'scanEffort']) f.querySelector(`[name=${k}]`).addEventListener('change', viaCost);
   viaCost();
   for (const k of ['dark', 'autoX', 'preventX', 'showTimer']) f.querySelector(`[name=${k}]`).checked = !!settings[k];
+  if (focusSync) {
+    const gi = f.querySelector('[name=gistToken]');
+    gi.closest('label').classList.add('focus-key');
+    setTimeout(() => { gi.scrollIntoView({ block: 'center' }); gi.focus(); }, 50);
+  }
   if (focusKey) {
     const ki = f.querySelector('[name=apiKey]');
     ki.closest('label').classList.add('focus-key');
@@ -1244,13 +1249,14 @@ function gatePhotoButtons(scope) {
 // (no closing without one). The list follows the profiles that arrive through the sync meanwhile.
 let profilesRedraw = null;
 function openProfiles({ first = false } = {}) {
+  let offSync = null;
   const m = modal(`<div class="modal-head"><h3>👤 ${t(first ? 'whoPlays' : 'profiles')}</h3>${first ? '' : '<button class="x" data-close>✕</button>'}</div>
-    <div class="modal-body"><p class="muted">${t(first ? 'whoPlaysHelp' : 'profilesHelp')}</p><div class="plist"></div>
+    <div class="modal-body"><p class="muted">${t(first ? 'whoPlaysHelp' : 'profilesHelp')}</p>${first ? '<div class="syncnote"></div>' : ''}<div class="plist"></div>
       <div class="row padd"><input class="pname" maxlength="30" placeholder="${t('profileName')}">
         <button class="btn primary add">+ ${t('profileAdd')}</button></div></div>
     ${first ? '' : `<div class="modal-foot"><button class="btn" data-close>${t('close')}</button></div>`}`, {
     sticky: first,
-    onClose: () => { profilesRedraw = null; if (first || !location.hash.split('/')[1]) route(); },
+    onClose: () => { profilesRedraw = null; offSync?.(); if (first || !location.hash.split('/')[1]) route(); },
   });
   const listEl = m.el.querySelector('.plist');
   const draw = () => {
@@ -1292,6 +1298,22 @@ function openProfiles({ first = false } = {}) {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
   draw();
   profilesRedraw = draw;
+  // A new device: is the sync on here? If not, the player's profiles from other devices can't show up, and a profile
+  // made now is a separate one until the sync is on (then one with the same name is joined, see sync.js). So say so,
+  // with a way to set it up first. While the first sync runs, the profiles are on their way: say that too.
+  if (first) {
+    const note = m.el.querySelector('.syncnote');
+    const show = (state) => {
+      if (!syncAvailable()) {
+        note.innerHTML = `<p class="warn">${t('firstNoSync')}</p><button class="btn small syncset">⚙ ${t('firstSyncSet')}</button>`;
+        note.querySelector('.syncset').addEventListener('click', () => openSettings(() => {
+          hostCheck().finally(() => { if (syncAvailable()) syncNow().catch(() => {}); show(); });
+        }, { focusSync: true }));
+      } else note.innerHTML = state === 'busy' && !profileList().length ? `<p class="muted">${t('firstSyncing')}</p>` : '';
+    };
+    offSync = onSyncState(show);
+    hostCheck().finally(() => show());
+  }
 }
 
 // ---------------- sync ----------------

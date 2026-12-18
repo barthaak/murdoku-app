@@ -13,11 +13,25 @@ Walk them through [docs/installatie.md](docs/installatie.md), step by step. It i
    a private copy of that repo, from which Cloudflare builds with `bash build.sh` (it fetches this code).
 2. **Cloudflare Pages + Access** (step 2, details in [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md)):
    build command `npm run vendor:sdk`, output `web`, `NODE_VERSION=22`. Access (the login) **right after** the
-   first deploy: until then the site is public.
+   first deploy: until then the site is public (or first build with `exit 1`, as the puzzle repo does).
+   - "Create application" opens the **Workers** flow; they need **Pages**: "Continue to Pages" at the bottom
+     ("legacy", but `functions/` needs Pages). "Select a repository" + "Clone a public repository via Git URL" =
+     the Workers flow.
+   - Access destinations: `<name>.pages.dev` and `*` + `<name>.pages.dev`. An existing Murdoku Access app can just
+     get the new hostnames. Check from outside: `curl` on the site must give 302 to `cloudflareaccess.com`.
+   - An existing Pages project can't be moved to another repo (only "Disconnect", then it can't build from Git):
+     make a new project instead. New address = new browser storage: sync brings puzzles/progress/profiles back,
+     the API key must be entered again, the home-screen app reinstalled.
 3. **Sync** (step 3): a fine-grained GitHub token with only **Gists: Read and write**. The app creates the gist
    itself; nobody makes one by hand. Either per device in ⚙ Instellingen, or once as secret `GIST_TOKEN` on the
-   Pages project.
-4. **Profiles** (step 4): the app asks "Wie speelt er?" on first start; more via the 👤 button.
+   Pages project. Set it up **before** they start playing on a second device.
+   - One token may be used everywhere; GitHub and Cloudflare never show it again, so it comes from where they
+     saved it (password manager), or they make a new one. Never "Regenerate" a token in use.
+   - A Cloudflare secret only works after a new deployment (Deployments → ⋯ → Retry deployment).
+4. **Profiles** (step 4): the app asks "Wie speelt er?" on first start; more via the 👤 button. On a device whose
+   sync is on, the profiles come in after a few seconds: pick the own name, don't add it again. Without sync the
+   dialog says so (with a button to set it up). Profiles with the same name are joined by the sync anyway
+   (`joinProfiles` in `sync.js`: oldest stays, newest progress per puzzle wins), so a double is not a disaster.
 5. **Devices** (step 5): the site installed as an app, the Android APK (`scripts/build-android.ps1`), or local
    only (`scripts/serve.ps1`, http://localhost:8765).
    There are three versions: the website (Cloudflare), the Android app, and an iOS app (IPA via GitHub Actions +
@@ -60,6 +74,7 @@ How to help:
   `npm run vendor:sdk`, which is git-ignored); also the free route through the user's own Claude app (the prompt
   to paste, the pasted answer checked by the solver, the repair text to take back)
 - `web/js/storage.js` localStorage (puzzles, progress per profile, settings) · `sync.js` GitHub-gist sync
+  (merge per item by `updatedAt` + tombstones; profiles with the same name are joined, `aliases` maps old ids)
 - `web/js/chapters.js` chapter logic; the book's chapters and general rules are data in
   `web/puzzles/chapters.json` (book content, kept with the puzzles; without it the app knows no book chapters
   and shows a made-up example puzzle when there are no puzzles either)

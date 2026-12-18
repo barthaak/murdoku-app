@@ -72,12 +72,15 @@ Zo open je de app op elk apparaat (computer, iPad, iPhone, Android) via een adre
 Volg [cloudflare-hosting.md](cloudflare-hosting.md). Het komt neer op:
 
 1. Een gratis Cloudflare-account maken.
-2. **Pages** koppelen aan **je fork** uit stap 1, met build command `npm run vendor:sdk`, output map `web`
-   en de variabele `NODE_VERSION` = `22`.
+2. Een **Pages**-project koppelen aan **je fork** uit stap 1, met build command `npm run vendor:sdk`, output map
+   `web` en de variabele `NODE_VERSION` = `22`. Let op: **Create application** opent eerst de route voor
+   *Workers*. Klik daar helemaal onderaan op **Continue to Pages**. Cloudflare noemt dat "legacy", maar het is wat
+   de app nodig heeft.
 3. **Direct daarna** de inlog ervoor zetten met **Zero Trust → Access**, met je eigen e-mailadres (en dat van
    je huisgenoten). Zonder deze stap is je site openbaar.
-4. Optioneel: het GitHub-token uit stap 3 als geheim `GIST_TOKEN` bij de site zetten. Dan synchroniseert de
-   website vanzelf en hoef je in de browser niets in te vullen.
+4. Aanrader: het GitHub-token uit stap 3 als geheim `GIST_TOKEN` bij de site zetten, **vóór je de site de eerste
+   keer gebruikt**. Dan synchroniseert de website vanzelf en hoef je in de browser niets in te vullen. Een geheim
+   werkt pas na een nieuwe build (Deployments → ⋯ → Retry deployment).
 
 Wil je de app niet online zetten? Dan kun je hem ook alleen op je eigen computer draaien (stap 5), of alleen de
 Android-app gebruiken.
@@ -94,13 +97,21 @@ Je hebt alleen een token nodig:
    **Fine-grained tokens** → **Generate new token**.
 2. Naam: `murdoku`. Expiration: bijvoorbeeld 1 jaar.
 3. Bij **Permissions** → **Account permissions** → **Gists**: **Read and write**. Verder niets aanzetten.
-4. **Generate token** en kopieer het (je ziet het maar één keer).
+4. **Generate token** en kopieer het. Je ziet het **maar één keer**: bewaar het meteen in je wachtwoordmanager.
+   Je hebt hetzelfde token later nodig op elk nieuw apparaat of bij een nieuwe site, en ook Cloudflare laat een
+   opgeslagen geheim nooit meer zien.
 5. Vul het in:
    - **Website met `GIST_TOKEN`** (stap 2, punt 4): niets meer doen.
    - **Anders**, op elk apparaat: ⚙ **Instellingen** → **Synchroniseren** → token plakken.
 
 Gebruik op al je apparaten hetzelfde token. Gebruik **niet** het token van iemand anders: dan zie je hun puzzels en
-voortgang, en zij de jouwe.
+voortgang, en zij de jouwe. Klik ook nooit op **Regenerate token** bij een token dat je al gebruikt: dan werkt de
+oude waarde nergens meer. Kwijt? Maak dan een nieuw token en zet dat overal waar het oude stond.
+
+> **Zet synchroniseren aan vóór je gaat spelen,** zeker als je op meer dan één apparaat speelt. Zonder token ziet
+> een nieuw apparaat je profielen van je andere apparaten niet. Maak je dan opnieuw een profiel met je naam aan,
+> dan heb je even twee profielen met die naam, elk met een deel van je voortgang. De app voegt ze bij de volgende
+> synchronisatie wel vanzelf samen, maar zonder omweg is het overzichtelijker.
 
 Wat er wel en niet meegaat:
 - **Wel:** puzzels die je gescand of ingevoerd hebt, voortgang per profiel, profielen, hoofdstukken.
@@ -111,8 +122,14 @@ Wat er wel en niet meegaat:
 Een profiel is een speler. Iedere speler heeft eigen voortgang, eigen tijden en een eigen lijst "recent geopend".
 De puzzels zelf zijn voor iedereen hetzelfde.
 
-- **De eerste keer** dat je de app opent, vraagt hij **"Wie speelt er?"**. Typ je naam en tik op
-  **+ Profiel toevoegen**.
+- **De eerste keer** dat je de app opent, vraagt hij **"Wie speelt er?"**.
+  - **Speel je al op een ander apparaat?** Wacht een paar tellen tot je profielen binnen zijn ("Profielen ophalen…")
+    en kies je eigen naam. Staat er dat synchroniseren nog niet aan staat, tik dan eerst op **Synchroniseren
+    instellen** en vul je token in (stap 3).
+  - **Ben je nieuw?** Typ je naam en tik op **+ Profiel toevoegen**.
+- **Twee profielen met dezelfde naam** (op twee apparaten gemaakt voordat synchroniseren aan stond) voegt de app bij
+  de synchronisatie vanzelf samen. Per puzzel blijft de nieuwste voortgang staan. Verschillen de namen net (bijv.
+  "Bart" en "Bart H"), hernoem er dan één naar precies dezelfde naam als de andere.
 - **Meer spelers:** tik op het 👤-knopje linksboven op het startscherm. Daar kun je profielen toevoegen, hernoemen
   en verwijderen, en wisselen wie er speelt.
 - Het gekozen profiel geldt per apparaat. Met synchroniseren (stap 3) staan dezelfde profielen op al je apparaten,

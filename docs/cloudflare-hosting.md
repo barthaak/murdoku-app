@@ -30,10 +30,14 @@ Wat de app zelf al regelt (in de repo):
 
 ## 2. De site laten bouwen vanuit je repo
 
-1. Ga in Cloudflare naar **Workers & Pages** → **Create** → tab **Pages** → **Connect to Git**
-   (of "Import an existing Git repository").
+1. Ga in Cloudflare naar **Workers & Pages** → **Create application**. Je komt dan in de route voor *Workers*:
+   klik helemaal onderaan op **Continue to Pages** ("Need to use the legacy Pages workflow?") → **Import an
+   existing Git repository** → **Get started**. Cloudflare noemt Pages "legacy", maar het werkt gewoon, en de
+   synchronisatie via de site (`functions/`) werkt alleen met Pages. Zie je een scherm "Select a repository" met
+   onderaan "Clone a public repository via Git URL", dan zit je nog in de Workers-route.
 2. Koppel GitHub. Kies bij de GitHub-app **Only select repositories** en selecteer alleen
-   je eigen fork van de repo (zie [installatie.md](installatie.md), stap 1). Gebruik je de puzzelrepo, kies dan
+   je eigen fork van de repo. Staat de app er al (je gebruikt Cloudflare al voor iets anders), voeg de repo dan toe
+   via GitHub → Settings → Applications → Installed GitHub Apps → Cloudflare Workers and Pages → Configure (zie [installatie.md](installatie.md), stap 1). Gebruik je de puzzelrepo, kies dan
    je kopie daarvan, met de instellingen uit de README van die repo. Cloudflare krijgt dan alleen
    leestoegang tot deze ene repo.
 3. Kies de repo en vul in:
@@ -50,7 +54,10 @@ Wat de app zelf al regelt (in de repo):
 4. Klik **Save and Deploy**. Na een minuut of twee staat de site op `https://<naam>.pages.dev`.
    Elke push naar `main` zet daarna vanzelf een nieuwe versie online.
 
-> Zet stap 3 hieronder **meteen** daarna aan. Tot dat moment is de site openbaar.
+> Zet stap 3 hieronder **meteen** daarna aan. Tot dat moment is de site openbaar. Wil je helemaal niets
+> openbaar hebben, ook niet even: vul bij de eerste keer als build command `exit 1` in. Die build mislukt bewust.
+> Zet dan eerst Access (stap 3) en `GIST_TOKEN` (stap 3b), vervang daarna het build command door het echte en
+> klik bij Deployments op ⋯ → **Retry deployment**. Zo doet de puzzelrepo het ook.
 
 ## 3. De inlog ervoor zetten (Cloudflare Access)
 
@@ -60,8 +67,9 @@ Wat de app zelf al regelt (in de repo):
 2. **Access → Applications → Add an application → Self-hosted.**
    - Application name: `Murdoku`.
    - Session duration: `1 month` (zo lang blijf je ingelogd per apparaat).
-   - Application domain: `<naam>.pages.dev`.
-   - Voeg met "Add domain" ook `*.<naam>.pages.dev` toe. Dat dekt de testversies die Cloudflare per push maakt.
+   - Bij **Destinations** → **Public hostnames**: subdomain leeg met domain `<naam>.pages.dev`, en een tweede regel
+     met subdomain `*` en hetzelfde domain. Die dekt de testversies die Cloudflare per push maakt.
+   - Heb je al een Access-applicatie voor een andere Murdoku-site, dan kun je ook daar deze twee regels bij zetten.
 3. **Policy toevoegen:**
    - Policy name: `Alleen ik`, Action: **Allow**.
    - Include → **Emails** → jouw e-mailadres(sen). Wil je later iemand toegang geven, dan voeg je hier een adres toe.
@@ -82,13 +90,14 @@ Geef alleen die bestanden vrij. Er staat niets in dat beschermd hoeft te worden:
    - nog een regel `<naam>.pages.dev` met path `manifest.webmanifest`
 3. Policy: Action **Bypass**, Include **Everyone**.
 
-## 3b. Synchroniseren zonder token in de browser (aanrader)
+## 3b. Synchroniseren zonder token in de browser (aanrader, vóór je de site gebruikt)
 
 De site kan het GitHub-token zelf bewaren. De functie `functions/api/gh` voegt het dan toe aan de
 synchronisatie. Het token komt nooit in een browser en alleen wie door de inlog komt kan synchroniseren.
 
-1. **Maak een token met alleen gist-rechten.** Ga op GitHub naar Settings → Developer settings →
-   **Fine-grained tokens** → Generate new token.
+1. **Een token met alleen gist-rechten.** Heb je er al een voor Murdoku (in je wachtwoordmanager), gebruik dan
+   datzelfde. Anders: GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate new token. GitHub
+   laat het maar één keer zien: bewaar het meteen.
    - Expiration: naar wens, bijvoorbeeld 1 jaar.
    - Permissions → Account permissions → **Gists: Read and write**. Verder niets.
 2. **Zet het token bij de site.** In Cloudflare: Workers & Pages → je project → **Settings** →

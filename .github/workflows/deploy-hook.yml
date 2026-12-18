@@ -1,0 +1,31 @@
+# After a push to main: ask Cloudflare to rebuild your own site (the Pages project that builds from your puzzle repo,
+# whose build.sh fetches this code). Cloudflare only watches the puzzle repo, so without this a code change only goes
+# online after "Retry deployment".
+#
+# Setting it up (once): in Cloudflare, Pages project → Settings → Build → Deploy Hooks → add one for branch main, and
+# put its URL in this repo as the Actions secret CLOUDFLARE_DEPLOY_HOOK (Settings → Secrets and variables → Actions).
+# Without that secret (for example in someone else's fork) this workflow does nothing.
+name: Update site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy-hook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start a new build on Cloudflare
+        env:
+          HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "No CLOUDFLARE_DEPLOY_HOOK secret: nothing to do."
+            exit 0
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$HOOK")
+          echo "Cloudflare answered $code"
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ]

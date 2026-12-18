@@ -23,10 +23,15 @@ Spelen kost niets. Alleen foto's scannen kost een klein bedrag per foto bij Anth
 | De Android-app (Capacitor) en het bouwscript | `android/`, `scripts/build-android.ps1` |
 | Een iOS-build via GitHub Actions (voor AltStore) | `.github/workflows/ios-release.yml` |
 
-**Niet in de repo: de puzzels uit het boek.** Die vallen onder het auteursrecht van de makers en staan in een
-aparte, privé puzzelrepo. Zonder die repo krijg je een zelfgemaakte voorbeeldpuzzel en scan je of voer je zelf
-puzzels in. Heb je toegang tot de puzzelrepo gekregen? Volg dan voor de website de README van die repo in plaats
-van stap 1 en 2 hieronder; de rest (stap 3 tot en met 6) is hetzelfde.
+**Niet in de repo: de puzzels uit het boek.** Die vallen onder het auteursrecht van de makers. Zonder puzzels
+krijg je een zelfgemaakte voorbeeldpuzzel, en scan je of voer je zelf puzzels in. Die gaan met de synchronisatie
+mee naar je andere apparaten.
+
+Een vaste verzameling puzzels voor iedereen die je app gebruikt, zet je in een **puzzelrepo**: een aparte, privé
+GitHub-repo met alleen puzzelbestanden, waaruit Cloudflare je site bouwt. Wat dat is, wanneer je er een wilt en hoe
+je zelf een maakt, staat in [eigen-puzzelrepo.md](eigen-puzzelrepo.md). Heb je toegang gekregen tot de puzzelrepo
+van iemand anders (bijvoorbeeld die met de puzzels uit het boek)? Volg dan de README van die repo in plaats van
+stap 1 en 2 hieronder; de rest (stap 3 tot en met 6) is hetzelfde.
 
 **Wat je zelf regelt (staat bewust niet in de repo):**
 
@@ -41,8 +46,8 @@ van stap 1 en 2 hieronder; de rest (stap 3 tot en met 6) is hetzelfde.
 Sleutels en tokens komen **nooit** in de repo. Ze blijven op je apparaat (in de browser of de app) of als geheim
 bij Cloudflare. Zet ze dus ook nooit zelf in een bestand dat je commit.
 
-> **Puzzels uit het boek alleen achter een inlog.** Zet je de puzzels uit de puzzelrepo op je site, zet die site
-> dan altijd achter de inlog uit stap 2, en houd je kopie van de puzzelrepo **Private**. Delen met een paar
+> **Puzzels die niet van jou zijn alleen achter een inlog.** Zet je puzzels uit een puzzelrepo op je site, zoals
+> die uit het boek, zet die site dan altijd achter de inlog uit stap 2, en houd je puzzelrepo **Private**. Delen met een paar
 > vrienden is iets anders dan publiceren.
 
 ---

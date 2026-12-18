@@ -1,0 +1,315 @@
+{
+  "id": "voorbeeld-buitenhuis",
+  "format": 1,
+  "title": "1. Het buitenhuis",
+  "intro": "Op een stille zomeravond werd er iemand gevonden bij het oude buitenhuis.",
+  "note": "De schuur en de kas hebben geen bordje. Achterhaal welk gebied welk is.",
+  "lang": "nl",
+  "rows": 6,
+  "cols": 6,
+  "regionMap": [
+    "KKKSSS",
+    "KKKSSS",
+    "GGGGSS",
+    "XXGGYY",
+    "XXGGYY",
+    "WWWWWW"
+  ],
+  "terrainMap": [
+    "tttccc",
+    "tttccc",
+    "ggggcc",
+    "ffggff",
+    "ffggff",
+    "wwwwww"
+  ],
+  "terrainKey": {
+    "t": "tiles",
+    "c": "carpet",
+    "g": "grass",
+    "f": "floor",
+    "w": "water"
+  },
+  "terrainColors": {
+    "t": "#e9e2cf",
+    "c": "#c9a3d6",
+    "g": "#9cc96b",
+    "f": "#c8a982",
+    "w": "#9fc9e8"
+  },
+  "terrainOccupiable": {
+    "water": false
+  },
+  "regions": [
+    {
+      "id": "K",
+      "name": "Keuken",
+      "kind": "room",
+      "labelCell": [
+        1,
+        0
+      ]
+    },
+    {
+      "id": "S",
+      "name": "Slaapkamer",
+      "kind": "room",
+      "labelCell": [
+        2,
+        5
+      ]
+    },
+    {
+      "id": "G",
+      "name": "Tuin",
+      "kind": "garden",
+      "labelCell": [
+        4,
+        2
+      ]
+    },
+    {
+      "id": "X",
+      "name": null,
+      "kind": "room",
+      "labelCell": [
+        4,
+        0
+      ]
+    },
+    {
+      "id": "Y",
+      "name": null,
+      "kind": "room",
+      "labelCell": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "W",
+      "name": "Vijver",
+      "kind": "water",
+      "labelCell": [
+        5,
+        0
+      ]
+    }
+  ],
+  "unknownNames": [
+    "Schuur",
+    "Kas"
+  ],
+  "objects": [
+    {
+      "type": "table",
+      "cells": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "occupiable": false
+    },
+    {
+      "type": "chair",
+      "cells": [
+        [
+          0,
+          0
+        ]
+      ],
+      "occupiable": true
+    },
+    {
+      "type": "chair",
+      "cells": [
+        [
+          1,
+          2
+        ]
+      ],
+      "occupiable": true
+    },
+    {
+      "type": "bed",
+      "cells": [
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "occupiable": true
+    },
+    {
+      "type": "cabinet",
+      "cells": [
+        [
+          2,
+          5
+        ]
+      ],
+      "occupiable": false
+    },
+    {
+      "type": "tree",
+      "cells": [
+        [
+          2,
+          1
+        ]
+      ],
+      "occupiable": false
+    },
+    {
+      "type": "shrub",
+      "cells": [
+        [
+          3,
+          3
+        ]
+      ],
+      "occupiable": false
+    },
+    {
+      "type": "barrel",
+      "cells": [
+        [
+          3,
+          0
+        ]
+      ],
+      "occupiable": false
+    },
+    {
+      "type": "plant",
+      "cells": [
+        [
+          4,
+          5
+        ]
+      ],
+      "occupiable": false
+    },
+    {
+      "type": "rowboat",
+      "cells": [
+        [
+          5,
+          5
+        ]
+      ],
+      "occupiable": true
+    }
+  ],
+  "synonyms": {
+    "stoel": "chair",
+    "bed": "bed",
+    "struik": "shrub",
+    "ton": "barrel",
+    "roeiboot": "rowboat",
+    "plant": "plant",
+    "tafel": "table",
+    "kast": "cabinet"
+  },
+  "suspects": [
+    {
+      "name": "Anna",
+      "gender": "f",
+      "clue": "Zat op een **stoel**.",
+      "constraints": [
+        {
+          "type": "on",
+          "what": "chair"
+        }
+      ]
+    },
+    {
+      "name": "Bram",
+      "gender": "m",
+      "clue": "Lag in een **bed**.",
+      "constraints": [
+        {
+          "type": "on",
+          "what": "bed"
+        }
+      ]
+    },
+    {
+      "name": "Cees",
+      "gender": "m",
+      "clue": "Was in de **Schuur**, ten zuiden van **Anna**.",
+      "constraints": [
+        {
+          "type": "in",
+          "region": "Schuur",
+          "text": "Was in de **Schuur**"
+        },
+        {
+          "type": "dir",
+          "dir": "south",
+          "person": "Anna",
+          "text": "ten zuiden van **Anna**"
+        }
+      ]
+    },
+    {
+      "name": "Daan",
+      "gender": "m",
+      "clue": "Stond **naast** een **struik**, in dezelfde **rij** als de **kast**.",
+      "constraints": [
+        {
+          "type": "beside",
+          "what": "shrub",
+          "text": "Stond **naast** een **struik**"
+        },
+        {
+          "type": "sameRow",
+          "what": "cabinet",
+          "text": "in dezelfde **rij** als de **kast**"
+        }
+      ]
+    },
+    {
+      "name": "Eva",
+      "gender": "f",
+      "victim": true,
+      "clue": "Het slachtoffer lag in de **eerste kolom**.",
+      "constraints": [
+        {
+          "type": "col",
+          "n": 1
+        }
+      ]
+    },
+    {
+      "name": "Fien",
+      "gender": "f",
+      "clue": "Zat in de **roeiboot**. Niemand stond in de **Kas**.",
+      "constraints": [
+        {
+          "type": "on",
+          "what": "rowboat",
+          "text": "Zat in de **roeiboot**."
+        },
+        {
+          "type": "count",
+          "n": 0,
+          "test": {
+            "type": "in",
+            "region": "Kas"
+          },
+          "text": "Niemand stond in de **Kas**."
+        }
+      ]
+    }
+  ]
+}

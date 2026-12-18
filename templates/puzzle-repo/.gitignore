@@ -1,0 +1,8 @@
+# made by build.sh
+.app/
+site/
+functions/
+node_modules/
+
+.DS_Store
+Thumbs.db

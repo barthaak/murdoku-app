@@ -9,8 +9,12 @@ The docs and the app's texts are in Dutch (the app also has English); answer the
 Walk them through [docs/installatie.md](docs/installatie.md), step by step. It is the setup guide. Summary:
 
 1. **Own fork on GitHub** (step 1): the Fork button; updating is Sync fork. Cloudflare must be connected to a repo
-   they own. If they have access to the private puzzle repo (the book's puzzles), its README replaces steps 1-2:
-   a private copy of that repo, from which Cloudflare builds with `bash build.sh` (it fetches this code).
+   they own. If they have access to someone's private puzzle repo (e.g. the book's puzzles), its README replaces
+   steps 1-2: a private copy of that repo, from which Cloudflare builds with `bash build.sh` (it fetches this code).
+   A **puzzle repo** = a private repo with only `puzzles/` (index.json, puzzle files, optional chapters.json) and
+   `build.sh`. Anyone can make one with their own puzzles from `templates/puzzle-repo/`, explained in
+   [docs/eigen-puzzelrepo.md](docs/eigen-puzzelrepo.md). They don't need one just to play and scan on their own
+   devices: sync carries scanned puzzles. Explain what it is before telling someone to use one.
 2. **Cloudflare Pages + Access** (step 2, details in [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md)):
    build command `npm run vendor:sdk`, output `web`, `NODE_VERSION=22`. Access (the login) **right after** the
    first deploy: until then the site is public (or first build with `exit 1`, as the puzzle repo does).

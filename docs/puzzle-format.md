@@ -1,7 +1,8 @@
 # Puzzelformaat (JSON)
 
 Een puzzel is één JSON-bestand. Voorbeeld: `GENERAL_EXAMPLE` in [`web/js/scan-example.js`](../web/js/scan-example.js)
-(een kleine, zelfgemaakte puzzel), of, met de puzzelrepo, een van de puzzels daarin.
+(een kleine, zelfgemaakte puzzel; als bestand ook in [`templates/puzzle-repo/puzzles/`](../templates/puzzle-repo/puzzles)).
+Zo'n bestand zet je in een eigen puzzelrepo: zie [eigen-puzzelrepo.md](eigen-puzzelrepo.md).
 Coördinaten zijn `[rij, kolom]`, beginnend bij 0 linksboven.
 
 | Veld | Betekenis |

@@ -15,8 +15,10 @@ digitale puzzel, met dezelfde bediening als de online speler op murdoku.com:
   GitHub-account.
 
 De puzzels uit het Murdoku-boek zitten **niet** in deze repo: die vallen onder het auteursrecht van de makers.
-Zonder puzzels krijg je een zelfgemaakte voorbeeldpuzzel, en scan je of voer je zelf puzzels in. Heb je toegang
-tot de privé-puzzelrepo, dan koppel je die eraan (zie [Waar de puzzels vandaan komen](#waar-de-puzzels-vandaan-komen)).
+Zonder puzzels krijg je een zelfgemaakte voorbeeldpuzzel, en scan je of voer je zelf puzzels in. Een vaste
+verzameling puzzels voor iedereen die je app gebruikt, zet je in een **puzzelrepo**: een aparte, privé GitHub-repo
+met alleen puzzelbestanden. Die kun je zelf maken met je eigen puzzels (zie
+[docs/eigen-puzzelrepo.md](docs/eigen-puzzelrepo.md)), of je krijgt toegang tot die van iemand anders.
 
 > Murdoku Scanner is een **onofficiële** hulp-app, gemaakt door een liefhebber. Hij is niet gemaakt door en niet
 > verbonden aan de makers of de uitgever van Murdoku.
@@ -33,8 +35,9 @@ tot de privé-puzzelrepo, dan koppel je die eraan (zie [Waar de puzzels vandaan 
 > - **Zelf:** volg [docs/installatie.md](docs/installatie.md), stap voor stap.
 >
 > Beide leggen uit wat je zelf instelt: een eigen fork, Cloudflare, synchronisatie, profielen en een eigen
-> Anthropic-sleutel voor het scannen. **Heb je toegang tot de privé-puzzelrepo** met de puzzels uit het boek?
-> Begin dan bij de README van die repo: die vervangt de eerste stappen, en je hebt geen fork van deze code nodig.
+> Anthropic-sleutel voor het scannen. **Heb je toegang gekregen tot een puzzelrepo**, zoals die met de puzzels uit
+> het boek? Begin dan bij de README van die repo: die vervangt de eerste stappen, en je hebt geen fork van deze
+> code nodig.
 
 ## Drie versies
 
@@ -76,7 +79,7 @@ staan de verdachten, het bord en het gereedschap naast elkaar:
 
 **De app zelf** draait helemaal in je browser of in de Android-app. Er is geen server die meedenkt: de oplosser,
 de controle op precies één oplossing en de hints worden op je eigen apparaat uitgerekend. De puzzels zijn gewone
-bestanden (uit de puzzelrepo, net als de hoofdstukregels), en je voortgang staat in de opslag van je browser of
+bestanden (uit een [puzzelrepo](docs/eigen-puzzelrepo.md), of door jezelf gescand), en je voortgang staat in de opslag van je browser of
 app. Daardoor werkt spelen ook zonder internet.
 
 **Een foto scannen** is het enige waarvoor de app iets op internet nodig heeft. De foto gaat met **jouw eigen**
@@ -115,7 +118,7 @@ flowchart LR
 - **Pages** bouwt de site. Zonder puzzelrepo bouwt hij uit je fork van de code, en zet elke push naar `main` binnen
   een paar minuten een nieuwe versie online. Met de puzzelrepo bouwt hij uit die repo: `build.sh` haalt de code er
   zelf bij. Een push naar de puzzels bouwt dan vanzelf; een nieuwe versie van de code komt mee bij de volgende
-  build (**Retry deployment**, of automatisch met een deploy hook, zie de README van de puzzelrepo). De app haalt
+  build (**Retry deployment**, of automatisch met een deploy hook, zie [docs/eigen-puzzelrepo.md](docs/eigen-puzzelrepo.md)). De app haalt
   een nieuwe versie vanzelf op zodra hij online is (offline gebruikt hij de laatst bewaarde versie).
 - **Access** zet een inlog voor de site: alleen e-mailadressen die jij toestaat krijgen een code. Die is nodig
   voor de synchronisatie via de site, en verplicht als je de puzzels uit het boek op je site zet.
@@ -129,7 +132,7 @@ Waar staat wat:
 | Wat | Waar | Gaat naar |
 |---|---|---|
 | De app | deze GitHub-repo, Cloudflare Pages | iedereen die door de inlog komt |
-| De puzzels uit het boek (optioneel) | de privé-puzzelrepo, Cloudflare Pages | alleen wie door de inlog komt |
+| Een vaste verzameling puzzels (optioneel) | een privé-puzzelrepo, Cloudflare Pages | alleen wie door de inlog komt |
 | Je voortgang, profielen, gescande puzzels | je apparaat | je eigen gist, als je synchroniseert |
 | Anthropic API-sleutel | alleen je apparaat | alleen `api.anthropic.com` |
 | GitHub-token | je apparaat, of als geheim bij Cloudflare | alleen GitHub |
@@ -186,8 +189,9 @@ is (bv. met portable versies), en anders wat er geïnstalleerd is. `npm install`
 
 ### Waar de puzzels vandaan komen
 
-De puzzels en hoofdstukregels uit het boek (`index.json`, `chapters.json` en de puzzels) kunnen in een aparte,
-privé puzzelrepo staan. Alle scripts (`serve`, `build-android`, `build-web`, `build-ios.sh`) zoeken ze via
+Een vaste verzameling puzzels (`index.json`, de puzzels en eventueel `chapters.json` met hoofdstukregels) staat in
+een aparte, privé puzzelrepo ([docs/eigen-puzzelrepo.md](docs/eigen-puzzelrepo.md); een begin staat in
+`templates/puzzle-repo/`). Alle scripts (`serve`, `build-android`, `build-web`, `build-ios.sh`) zoeken ze via
 `scripts/puzzles.mjs`, in deze volgorde:
 
 1. de map in de variabele `MURDOKU_PUZZLES`;
@@ -293,8 +297,8 @@ App-iconen opnieuw maken: `python scripts/make-android-icons.py`.
    Apple ID; dat is 7 dagen geldig en AltStore ververst het.
 3. Vul in ⚙ Instellingen hetzelfde GitHub-token in als op je andere apparaten.
 
-Uit deze repo komt een app met alleen de voorbeeldpuzzel. Wil je de puzzels uit het boek erin, start dan de
-workflow in de puzzelrepo: die bouwt de app mét de puzzels (in een privérepo tellen macOS-minuten wel 10× mee).
+Uit deze repo komt een app met alleen de voorbeeldpuzzel. Wil je de puzzels uit een puzzelrepo erin, start dan de
+workflow in die puzzelrepo: die bouwt de app mét de puzzels (in een privérepo tellen macOS-minuten wel 10× mee).
 
 Op een Mac met Xcode: `npm install`, `npm run ios:setup`, daarna `npm run ios:open` en in Xcode op je iPhone draaien.
 
@@ -322,11 +326,13 @@ web/                    de app (statische bestanden, geen build-stap)
 functions/api/gh/       Cloudflare-functie: synchroniseren via de site, met het token als geheim
 docs/
   installatie.md        zelf werkend krijgen, stap voor stap
+  eigen-puzzelrepo.md   wat een puzzelrepo is, en er zelf een maken
   cloudflare-hosting.md online zetten achter een inlog
   puzzle-format.md      het puzzelformaat
   img/                  screenshots voor deze README
 scripts/                lokaal draaien en bouwen (output naar ../builds); dev-env.ps1 zoekt de tools
 android/                native Android-project (Capacitor)
+templates/puzzle-repo/  het begin van een eigen puzzelrepo (build.sh, iOS-workflow, voorbeeldpuzzel)
 .github/workflows/      iOS release, en Update site (bouwt de site opnieuw na een push)
 capacitor.config.json   instellingen voor de Android- en iOS-app
 CLAUDE.md               uitleg voor Claude Code (opzetten en aan de code werken)

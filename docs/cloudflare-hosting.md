@@ -4,7 +4,7 @@ Je opent de app daarna vanaf elk apparaat (laptop, iPad, een andere computer), z
 eigen laptop uit staat. Alleen e-mailadressen die jij toestaat komen erin. De synchronisatie werkt zoals nu.
 
 Wat waar staat:
-- **Op de site:** alleen de app (en de puzzels, als je de puzzelrepo gebruikt), achter de inlog.
+- **Op de site:** alleen de app (en de puzzels, als je een [puzzelrepo](eigen-puzzelrepo.md) gebruikt), achter de inlog.
 - **Per apparaat, in de browser:** je API-sleutel en je voortgang. Die gaan nooit naar Cloudflare.
 - **Bij de site, als geheim (optioneel, stap 3b):** het GitHub-token voor de synchronisatie. Dan hoef je het in de
   webversie nergens in te vullen. De apps (Android, iOS) gebruiken nog wel hun eigen token.
@@ -36,10 +36,11 @@ Wat de app zelf al regelt (in de repo):
    synchronisatie via de site (`functions/`) werkt alleen met Pages. Zie je een scherm "Select a repository" met
    onderaan "Clone a public repository via Git URL", dan zit je nog in de Workers-route.
 2. Koppel GitHub. Kies bij de GitHub-app **Only select repositories** en selecteer alleen
-   je eigen fork van de repo. Staat de app er al (je gebruikt Cloudflare al voor iets anders), voeg de repo dan toe
-   via GitHub → Settings → Applications → Installed GitHub Apps → Cloudflare Workers and Pages → Configure (zie [installatie.md](installatie.md), stap 1). Gebruik je de puzzelrepo, kies dan
-   je kopie daarvan, met de instellingen uit de README van die repo. Cloudflare krijgt dan alleen
-   leestoegang tot deze ene repo.
+   je eigen fork van de repo (zie [installatie.md](installatie.md), stap 1). Cloudflare krijgt dan alleen
+   leestoegang tot deze ene repo. Staat de app er al (je gebruikt Cloudflare al voor iets anders), voeg de repo dan
+   toe via GitHub → Settings → Applications → Installed GitHub Apps → Cloudflare Workers and Pages → Configure.
+   Gebruik je een puzzelrepo ([eigen-puzzelrepo.md](eigen-puzzelrepo.md)), kies dan die repo, en vul hieronder als
+   build command `bash build.sh` en als output map `site` in.
 3. Kies de repo en vul in:
 
    | Instelling | Waarde |
@@ -57,7 +58,7 @@ Wat de app zelf al regelt (in de repo):
 > Zet stap 3 hieronder **meteen** daarna aan. Tot dat moment is de site openbaar. Wil je helemaal niets
 > openbaar hebben, ook niet even: vul bij de eerste keer als build command `exit 1` in. Die build mislukt bewust.
 > Zet dan eerst Access (stap 3) en `GIST_TOKEN` (stap 3b), vervang daarna het build command door het echte en
-> klik bij Deployments op ⋯ → **Retry deployment**. Zo doet de puzzelrepo het ook.
+> klik bij Deployments op ⋯ → **Retry deployment**. Zo staat het ook in de README van de puzzelrepo met de puzzels uit het boek.
 
 ## 3. De inlog ervoor zetten (Cloudflare Access)
 

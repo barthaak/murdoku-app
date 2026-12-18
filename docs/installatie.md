@@ -3,7 +3,8 @@
 Deze handleiding is voor wie de app zelf wil gebruiken. Je krijgt je **eigen** Murdoku-app, met je eigen
 puzzels, voortgang en profielen. Niets ervan wordt gedeeld met de maker van de app, en andersom.
 
-Spelen kost niets. Alleen foto's scannen kost een klein bedrag per foto bij Anthropic, met je eigen sleutel.
+Spelen kost niets. Foto's scannen kan gratis via je eigen Claude-app (met een Claude-abonnement), of automatisch
+via de API van Anthropic, met je eigen sleutel: dan betaal je een klein bedrag per scan.
 
 > **Liever hulp?** Open de map in [Claude Code](https://claude.com/claude-code) en vraag *"help me deze app werkend
 > te krijgen"*. Claude kent deze handleiding (via `CLAUDE.md`), vraagt eerst wat je wilt en loopt dan met je door
@@ -41,14 +42,14 @@ stap 1 en 2 hieronder; de rest (stap 3 tot en met 6) is hetzelfde.
 | Een Cloudflare-account met Pages en Access | De app online, alleen voor wie jij toelaat | Aanrader | 2 |
 | Een GitHub-token met alleen gist-rechten | Puzzels en voortgang gelijk houden op al je apparaten | Nee | 3 |
 | Profielen | Meerdere spelers op één app, ieder met eigen voortgang | Ja, maar het is één tik | 4 |
-| Een Anthropic API-sleutel | Foto's van puzzels scannen | Nee, alleen om te scannen | 6 |
+| Een Claude-abonnement, of een Anthropic API-sleutel | Foto's van puzzels scannen | Nee, alleen om te scannen | 6 |
 
 Sleutels en tokens komen **nooit** in de repo. Ze blijven op je apparaat (in de browser of de app) of als geheim
 bij Cloudflare. Zet ze dus ook nooit zelf in een bestand dat je commit.
 
 > **Puzzels die niet van jou zijn alleen achter een inlog.** Zet je puzzels uit een puzzelrepo op je site, zoals
-> die uit het boek, zet die site dan altijd achter de inlog uit stap 2, en houd je puzzelrepo **Private**. Delen met een paar
-> vrienden is iets anders dan publiceren.
+> die uit het boek, zet die site dan altijd achter de inlog uit stap 2, en houd je puzzelrepo **Private**. Delen
+> met een paar vrienden is iets anders dan publiceren.
 
 ---
 
@@ -106,8 +107,10 @@ Je hebt alleen een token nodig:
    Je hebt hetzelfde token later nodig op elk nieuw apparaat of bij een nieuwe site, en ook Cloudflare laat een
    opgeslagen geheim nooit meer zien.
 5. Vul het in:
-   - **Website met `GIST_TOKEN`** (stap 2, punt 4): niets meer doen.
-   - **Anders**, op elk apparaat: ⚙ **Instellingen** → **Synchroniseren** → token plakken.
+   - **Website met `GIST_TOKEN`** (stap 2, punt 4): in de browser niets meer doen.
+   - **Website zonder `GIST_TOKEN`, of alleen lokaal:** op elk apparaat ⚙ **Instellingen** → **Synchroniseren
+     (GitHub-token)** → token plakken → **Opslaan**.
+   - **Android-app en iOS-app:** altijd zelf invullen, op dezelfde plek. Die gebruiken de website niet.
 
 Gebruik op al je apparaten hetzelfde token. Gebruik **niet** het token van iemand anders: dan zie je hun puzzels en
 voortgang, en zij de jouwe. Klik ook nooit op **Regenerate token** bij een token dat je al gebruikt: dan werkt de
@@ -135,7 +138,7 @@ De puzzels zelf zijn voor iedereen hetzelfde.
 - **Twee profielen met dezelfde naam** (op twee apparaten gemaakt voordat synchroniseren aan stond) voegt de app bij
   de synchronisatie vanzelf samen. Per puzzel blijft de nieuwste voortgang staan. Verschillen de namen net (bijv.
   "Bart" en "Bart H"), hernoem er dan één naar precies dezelfde naam als de andere.
-- **Meer spelers:** tik op het 👤-knopje linksboven op het startscherm. Daar kun je profielen toevoegen, hernoemen
+- **Meer spelers:** tik op de knop met je naam (👤) linksboven op het startscherm. Daar kun je profielen toevoegen, hernoemen
   en verwijderen, en wisselen wie er speelt.
 - Het gekozen profiel geldt per apparaat. Met synchroniseren (stap 3) staan dezelfde profielen op al je apparaten,
   dus op een nieuw apparaat kies je gewoon je naam.
@@ -149,7 +152,9 @@ De puzzels zelf zijn voor iedereen hetzelfde.
    - **iPhone/iPad (Safari):** Deel-knop → **Zet op beginscherm**. Speel vanaf het beginscherm: daar wist Safari je
      gegevens niet.
 
-**Android-app:** vraag de APK aan degene van wie je de repo kreeg (het bestand kan op elke telefoon), of bouw hem zelf:
+**Android-app:** bouw de APK zelf (hieronder), of vraag hem aan iemand die hem al gebouwd heeft: hetzelfde bestand
+werkt op elke Android-telefoon. Staat er een [puzzelrepo](eigen-puzzelrepo.md) naast de repo, dan zitten de puzzels
+daaruit meteen in de app; anders alleen de voorbeeldpuzzel. Zelf bouwen:
 1. Installeer [Node.js](https://nodejs.org) (versie 22 of nieuwer) en
    [Android Studio](https://developer.android.com/studio). Open Android Studio één keer, zodat hij de Android SDK
    downloadt.
@@ -176,23 +181,47 @@ Op een Mac: `./scripts/serve.sh`. De app opent op http://localhost:8765.
 **iPhone als losse app (zonder Mac):** zie het stuk "iOS-app" in de [README](../README.md). Die versie is **niet echt
 getest**. Gebruik op iPhone en iPad liever de website op het beginscherm: die is getest en werkt als een app.
 
-## Stap 6. Foto's scannen (Anthropic API-sleutel)
+## Stap 6. Foto's scannen
 
-Een foto van een puzzel (uit het boek of een print) wordt door Claude, het AI-model van Anthropic, omgezet naar een
-speelbare puzzel. Daarvoor heb je een **eigen** API-sleutel nodig. Zonder sleutel werkt alles behalve scannen.
+Een foto van een puzzel (uit een boek, tijdschrift of print) wordt door Claude, het AI-model van Anthropic, omgezet
+naar een speelbare puzzel. Wil je niet scannen, sla deze stap dan over: al het andere werkt zonder.
 
-1. Maak een account op https://console.anthropic.com.
-2. **Billing:** zet er wat tegoed op. Je betaalt per gebruik. Eén scan is een klein bedrag, afhankelijk van de
-   grootte van de puzzel en het aantal foto's.
+Je begint altijd hetzelfde: **📷 Foto maken** of **🖼️ Foto / scan uploaden** (meerdere foto's mag, bijvoorbeeld de
+linker- en rechterpagina) → **Analyseren** → kies het hoofdstuk. De eerste keer vraagt de app daarna hoe je wilt
+analyseren. Er zijn twee manieren:
+
+| | **Via de Claude-app** (standaard) | **Via de API** |
+|---|---|---|
+| Kosten | Gratis, binnen je Claude-abonnement | Per scan; de app laat vooraf het maximum zien (Opus op Normaal: ca. $0,91, meestal minder) |
+| Nodig | Een Claude-abonnement en de Claude-app of claude.ai | Een eigen Anthropic API-sleutel, met tegoed |
+| Hoe | Je deelt de foto's met de Claude-app en plakt het antwoord terug | Automatisch, in ongeveer een minuut |
+
+Laat **Onthoud deze keuze** aan, dan vraagt de app het niet meer. Wijzigen kan altijd bij ⚙ **Instellingen** →
+**Analyseren via**.
+
+**Via de Claude-app:**
+1. Open in de Claude-app (op je telefoon, of claude.ai op je computer) eerst een **nieuw gesprek**.
+2. Tik in Murdoku Scanner op **📤 Deel met Claude** en kies de Claude-app. Je foto's, een uitsnede van het bord en
+   de instructie gaan in één keer mee; je hoeft niets te typen. Kies Opus als je dat hebt, en verstuur het.
+   Lukt delen niet (vaak op een laptop), sla dan de afbeeldingen op en kopieer de instructie naar claude.ai.
+3. Kopieer het antwoord van Claude, plak het terug in Murdoku Scanner en tik op **Verder**.
+4. Vindt de app nog fouten, dan kopieer je de foutmelding naar hetzelfde gesprek en plak je de verbetering van
+   Claude weer terug.
+
+**Via de API** heb je een eigen sleutel nodig. Die maak je één keer:
+1. Maak een account op https://console.anthropic.com. Dat is een ander account dan je Claude-abonnement.
+2. **Billing:** zet er wat tegoed op. Je betaalt per gebruik.
 3. **Settings → Limits:** stel een maandlimiet in. Lekt je sleutel ooit uit, dan blijft de schade beperkt.
-4. **API keys → Create key**, kopieer de sleutel.
-5. In de app: ⚙ **Instellingen** → **Anthropic API-sleutel** → plakken → **Opslaan & testen**.
+4. **API keys → Create key**, en kopieer de sleutel.
+5. In de app: ⚙ **Instellingen** → **Anthropic API-sleutel** → plakken → **Testen** → **Opslaan**.
 
 De sleutel blijft op dat ene apparaat en gaat alleen naar `api.anthropic.com`. Hij wordt **niet** gesynchroniseerd:
-vul hem alleen in op de apparaten waarmee je wilt scannen.
+vul hem alleen in op de apparaten waarmee je via de API wilt scannen. Kies je de API zonder sleutel, dan vraagt de
+app er zelf om.
 
-Scannen: **📷 Foto maken** of **🖼️ Foto / scan uploaden** → **Analyseren**. Na ongeveer een minuut opent de puzzel in
-de editor. Die controleert of de puzzel precies één oplossing heeft. Klopt er iets niet, verbeter het dan daar.
+**Daarna, bij allebei:** de app vraagt de naam van de puzzel (al ingevuld zoals op de foto) en opent hem in de
+**editor**. Die controleert of de puzzel precies één oplossing heeft. Klopt er iets niet, verbeter het dan daar en
+tik op **Controleren**. Daarna **▶ Spelen**. Meer over scannen staat in [de README](../README.md#fotos-scannen).
 
 ---
 
@@ -201,9 +230,11 @@ de editor. Die controleert of de puzzel precies één oplossing heeft. Klopt er 
 | Probleem | Oplossing |
 |---|---|
 | De site toont geen inlogscherm in een privévenster | Access staat nog niet goed (stap 2). Zet dat eerst goed: tot dan is de site openbaar. |
-| Synchroniseren werkt niet | Klopt het token, en heeft het **Gists: Read and write**? Is het niet verlopen? Bij een website met `GIST_TOKEN`: na het instellen opnieuw uitrollen. |
+| Synchroniseren werkt niet | Klopt het token, en heeft het **Gists: Read and write**? Is het niet verlopen? Bij een website met `GIST_TOKEN`: na het instellen opnieuw bouwen (Deployments → ⋯ → Retry deployment). |
+| Mijn profielen staan niet op een nieuw apparaat | Synchroniseren staat daar nog niet aan (stap 3). Maak liever geen nieuw profiel met je naam; gebeurt het toch, dan voegt de app ze later samen (stap 4). |
 | Ik zie de puzzels van iemand anders | Je gebruikt hun token of hun site. Maak een eigen token (stap 3). |
 | Het bouwscript zegt "Niet gevonden" | Installeer wat genoemd wordt (stap 5) en open een nieuw PowerShell-venster. |
 | "Scripts zijn uitgeschakeld" in PowerShell | Eenmalig: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
-| Scannen geeft een fout over de sleutel | Test hem opnieuw in Instellingen. Staat er tegoed op je Anthropic-account? |
+| Delen met de Claude-app lukt niet | Op een laptop kan dat vaak niet: sla de afbeeldingen op en kopieer de instructie naar claude.ai. Open in de Claude-app eerst een nieuw gesprek, anders komt alles in het gesprek dat openstaat. |
+| Scannen via de API geeft een fout over de sleutel | Test hem opnieuw in Instellingen. Staat er tegoed op je Anthropic-account? Of scan gratis via de Claude-app. |
 | Token of sleutel misschien uitgelekt | Trek hem in (GitHub → Developer settings, of Anthropic Console → API keys), maak een nieuwe en vul die opnieuw in. |

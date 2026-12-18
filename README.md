@@ -94,21 +94,28 @@ flowchart LR
     P["Pages<br/>de app-bestanden"]
     F["Functie /api/gh<br/>met GIST_TOKEN als geheim"]
   end
-  G["GitHub<br/>je repo"]
+  G["GitHub: de code<br/>deze repo of je fork"]
+  Z["GitHub: de puzzels<br/>privérepo, optioneel"]
   S["GitHub-gist<br/>synchronisatie"]
   C["Claude<br/>api.anthropic.com"]
-  G -- "elke push: nieuwe versie" --> P
+  G -- "code" --> P
+  Z -- "puzzels" --> P
   A -- "openen" --> L --> P
-  A -- "synchroniseren" --> L --> F --> S
+  A -- "synchroniseren (website)" --> L --> F --> S
+  A -- "synchroniseren (Android-app, eigen token)" --> S
   A -- "foto scannen, met je eigen sleutel" --> C
 ```
 
-- **Pages** bouwt de site uit je GitHub-repo. Elke push naar `main` zet binnen een paar minuten een nieuwe versie
-  online. De app haalt die vanzelf op zodra hij online is (offline gebruikt hij de laatst bewaarde versie).
+- **Pages** bouwt de site. Zonder puzzelrepo bouwt hij uit je fork van de code, en zet elke push naar `main` binnen
+  een paar minuten een nieuwe versie online. Met de puzzelrepo bouwt hij uit die repo: `build.sh` haalt de code er
+  zelf bij. Een push naar de puzzels bouwt dan vanzelf; een nieuwe versie van de code komt mee bij de volgende
+  build (**Retry deployment**, of automatisch met een deploy hook, zie de README van de puzzelrepo). De app haalt
+  een nieuwe versie vanzelf op zodra hij online is (offline gebruikt hij de laatst bewaarde versie).
 - **Access** zet een inlog voor de site: alleen e-mailadressen die jij toestaat krijgen een code. Die is nodig
   voor de synchronisatie via de site, en verplicht als je de puzzels uit het boek op je site zet.
 - **De functie `/api/gh`** synchroniseert voor de website. Het GitHub-token staat als geheim bij Cloudflare en
-  komt nooit in een browser. De functie werkt alleen achter de inlog, en alleen voor gists.
+  komt nooit in een browser. De functie werkt alleen achter de inlog, en alleen voor gists. De Android-app gebruikt
+  Cloudflare niet: die praat rechtstreeks met GitHub, met het token dat je in de app zelf invult.
 - **Je API-sleutel** gaat nooit via Cloudflare: scannen gaat rechtstreeks van je apparaat naar Anthropic.
 
 Waar staat wat:

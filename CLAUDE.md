@@ -71,5 +71,7 @@ How to help:
 ## Conventions
 
 - Bump the version on every change: `package.json` (line 3) and `package-lock.json` (lines 3 and 9).
+- A push to `main` runs the workflow **Update site** (`.github/workflows/deploy-hook.yml`): with the secret
+  `CLOUDFLARE_DEPLOY_HOOK` it rebuilds the owner's Cloudflare site (built from the puzzle repo); without it, nothing.
 - Check a change in the running app (`scripts/serve.ps1`), not only by reading the code.
 - Settings (API key, tokens) never leave the device; keep it that way in any change.

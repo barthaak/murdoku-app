@@ -82,10 +82,13 @@ de controle op precies één oplossing en de hints worden op je eigen apparaat u
 bestanden (uit een [puzzelrepo](docs/eigen-puzzelrepo.md), of door jezelf gescand), en je voortgang staat in de opslag van je browser of
 app. Daardoor werkt spelen ook zonder internet.
 
-**Een foto scannen** is het enige waarvoor de app iets op internet nodig heeft. De foto gaat met **jouw eigen**
-Anthropic-sleutel rechtstreeks van je apparaat naar Claude (`api.anthropic.com`). Claude beschrijft de puzzel als
-JSON: het raster, de gebieden, de objecten, de verdachten en hun aanwijzingen. De editor controleert daarna of
-de puzzel klopt.
+**Een foto scannen** doet Claude: die beschrijft de puzzel als JSON (het raster, de gebieden, de objecten, de
+verdachten en hun aanwijzingen), en de app controleert daarna of de puzzel klopt. Dat kan op twee manieren (zie
+[Foto's scannen](#fotos-scannen)):
+- **via de Claude-app** (standaard, gratis met je Claude-abonnement): je deelt de foto's met je eigen Claude-app
+  (claude.ai, of de app op je telefoon), en plakt het antwoord terug in Murdoku Scanner;
+- **via de API** (automatisch, betaald per scan): de app stuurt de foto met **jouw eigen** Anthropic-sleutel
+  rechtstreeks van je apparaat naar `api.anthropic.com`.
 
 **Synchroniseren** houdt je puzzels, voortgang en profielen gelijk op al je apparaten. Dat gaat via één geheime
 **gist** op je eigen GitHub-account: een privébestand dat de app zelf aanmaakt en bijwerkt.
@@ -106,13 +109,17 @@ flowchart LR
   G["GitHub: de code<br/>deze repo of je fork"]
   Z["GitHub: de puzzels<br/>privérepo, optioneel"]
   S["GitHub-gist<br/>synchronisatie"]
-  C["Claude<br/>api.anthropic.com"]
+  subgraph claude["Claude, om een foto te scannen (kies er één)"]
+    CA["Claude-app of claude.ai<br/>gratis, met je abonnement"]
+    C["Claude API<br/>api.anthropic.com<br/>betaald per scan"]
+  end
   G -- "code" --> P
   Z -- "puzzels" --> P
   A -- "openen" --> L --> P
   A -- "synchroniseren (website)" --> L --> F --> S
   A -- "synchroniseren (Android-app, eigen token)" --> S
-  A -- "foto scannen, met je eigen sleutel" --> C
+  A -- "via de Claude-app: foto delen,<br/>antwoord terugplakken" --> CA
+  A -- "via de API: automatisch,<br/>met je eigen sleutel" --> C
 ```
 
 - **Pages** bouwt de site. Zonder puzzelrepo bouwt hij uit je fork van de code, en zet elke push naar `main` binnen
@@ -125,7 +132,9 @@ flowchart LR
 - **De functie `/api/gh`** synchroniseert voor de website. Het GitHub-token staat als geheim bij Cloudflare en
   komt nooit in een browser. De functie werkt alleen achter de inlog, en alleen voor gists. De Android-app gebruikt
   Cloudflare niet: die praat rechtstreeks met GitHub, met het token dat je in de app zelf invult.
-- **Je API-sleutel** gaat nooit via Cloudflare: scannen gaat rechtstreeks van je apparaat naar Anthropic.
+- **Scannen gaat nooit via Cloudflare.** Via de Claude-app deel je de foto zelf met je eigen Claude-app, en plak
+  je het antwoord terug: daar is geen sleutel voor nodig. Via de API gaat de foto met je API-sleutel rechtstreeks
+  van je apparaat naar Anthropic; die sleutel blijft op je apparaat.
 
 Waar staat wat:
 
@@ -134,7 +143,7 @@ Waar staat wat:
 | De app | deze GitHub-repo, Cloudflare Pages | iedereen die door de inlog komt |
 | Een vaste verzameling puzzels (optioneel) | een privé-puzzelrepo, Cloudflare Pages | alleen wie door de inlog komt |
 | Je voortgang, profielen, gescande puzzels | je apparaat | je eigen gist, als je synchroniseert |
-| Anthropic API-sleutel | alleen je apparaat | alleen `api.anthropic.com` |
+| Anthropic API-sleutel (alleen voor scannen via de API) | alleen je apparaat | alleen `api.anthropic.com` |
 | GitHub-token | je apparaat, of als geheim bij Cloudflare | alleen GitHub |
 
 ## Aan de slag met Claude

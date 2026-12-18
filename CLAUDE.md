@@ -40,12 +40,15 @@ Walk them through [docs/installatie.md](docs/installatie.md), step by step. It i
    only (`scripts/serve.ps1`, http://localhost:8765).
    There are three versions: the website (Cloudflare), the Android app, and an iOS app (IPA via GitHub Actions +
    AltStore). The iOS app is **not really tested**: on iPhone/iPad recommend the website added to the home screen.
-6. **Anthropic API key** (step 6), only to scan photos: their own key from console.anthropic.com, with a monthly
-   limit, entered in ⚙ Instellingen.
+6. **Scanning photos** (step 6), two ways, chosen at the first **Analyseren** (later in ⚙ Instellingen →
+   Analyseren via): **via the Claude app** (default, free within their Claude subscription: share the photos with
+   their own Claude app, paste the answer back; no key needed), or **via the API** (automatic, paid per scan): their
+   own key from console.anthropic.com (a separate account from the subscription), with a monthly limit, entered in
+   ⚙ Instellingen.
 
 Which steps they need depends on what they want: just playing on one computer needs only Node and
 `scripts/serve.ps1`; playing on a phone needs the site (2) or the APK (5); several devices need sync (3);
-scanning needs a key (6). Ask what they want before running through everything.
+scanning needs a Claude subscription or an API key (6). Ask what they want before running through everything.
 
 How to help:
 - You can run the local parts: `npm install`, `scripts/serve.ps1` / `serve.sh`, `scripts/build-android.ps1` /

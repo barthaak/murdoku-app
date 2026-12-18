@@ -1,14 +1,17 @@
 # De web-app online zetten achter een inlog (Cloudflare Pages + Access)
 
 Je opent de app daarna vanaf elk apparaat (laptop, iPad, een andere computer), zonder lokale server, ook als je
-eigen laptop uit staat. Alleen e-mailadressen die jij toestaat komen erin. De synchronisatie werkt zoals nu.
+eigen laptop uit staat. Alleen e-mailadressen die jij toestaat komen erin. Synchroniseren tussen je apparaten werkt
+er ook mee, eventueel zonder dat je in de browser een token hoeft in te vullen (stap 3b).
 
 Wat waar staat:
 - **Op de site:** alleen de app (en de puzzels, als je een [puzzelrepo](eigen-puzzelrepo.md) gebruikt), achter de inlog.
-- **Per apparaat, in de browser:** je API-sleutel en je voortgang. Die gaan nooit naar Cloudflare.
+- **Per apparaat, in de browser:** je voortgang, en je API-sleutel als je via de API scant. De sleutel gaat nooit
+  naar Cloudflare.
 - **Bij de site, als geheim (optioneel, stap 3b):** het GitHub-token voor de synchronisatie. Dan hoef je het in de
-  webversie nergens in te vullen. De apps (Android, iOS) gebruiken nog wel hun eigen token.
-- **In je geheime GitHub-gist:** de synchronisatie, net als nu.
+  webversie nergens in te vullen, en loopt de synchronisatie van de website via een functie op je site. De apps
+  (Android, iOS) gebruiken altijd hun eigen token en praten rechtstreeks met GitHub.
+- **In je geheime GitHub-gist:** je puzzels, voortgang en profielen, voor de synchronisatie.
 
 Wat de app zelf al regelt (in de repo):
 - **`web/_headers`:** een beveiligingsregel (Content-Security-Policy). De pagina laadt alleen code van de eigen site
@@ -25,8 +28,8 @@ Wat de app zelf al regelt (in de repo):
    tweestapsverificatie aan (My Profile → Authentication).
 3. **E-mail:** zet tweestapsverificatie aan op het e-mailadres waarmee je straks inlogt. Dat adres is de sleutel
    tot de site.
-4. **Aanrader, Anthropic Console:** stel een maandlimiet in (Settings → Limits). Mocht je API-sleutel ooit
-   uitlekken, dan blijft de schade beperkt.
+4. **Scan je via de API, in de Anthropic Console:** stel een maandlimiet in (Settings → Limits). Mocht je
+   API-sleutel ooit uitlekken, dan blijft de schade beperkt. Scan je via de Claude-app, dan heb je dit niet nodig.
 
 ## 2. De site laten bouwen vanuit je repo
 
@@ -58,14 +61,15 @@ Wat de app zelf al regelt (in de repo):
 > Zet stap 3 hieronder **meteen** daarna aan. Tot dat moment is de site openbaar. Wil je helemaal niets
 > openbaar hebben, ook niet even: vul bij de eerste keer als build command `exit 1` in. Die build mislukt bewust.
 > Zet dan eerst Access (stap 3) en `GIST_TOKEN` (stap 3b), vervang daarna het build command door het echte en
-> klik bij Deployments op ⋯ → **Retry deployment**. Zo staat het ook in de README van de puzzelrepo met de puzzels uit het boek.
+> klik bij Deployments op ⋯ → **Retry deployment**. Gebruik je een puzzelrepo met puzzels die niet van jou zijn,
+> doe het dan zeker zo.
 
 ## 3. De inlog ervoor zetten (Cloudflare Access)
 
 1. Ga in het Cloudflare-dashboard naar **Zero Trust**.
    - De eerste keer kies je een teamnaam (maakt niet uit welke) en het **Free**-abonnement (tot 50 gebruikers).
    - Cloudflare kan daarbij om een betaalmethode vragen, ook voor het gratis abonnement. Er wordt niets afgeschreven.
-2. **Access → Applications → Add an application → Self-hosted.**
+2. **Access → Applications → Add an application** (soms heet het **Create new application**) **→ Self-hosted.**
    - Application name: `Murdoku`.
    - Session duration: `1 month` (zo lang blijf je ingelogd per apparaat).
    - Bij **Destinations** → **Public hostnames**: subdomain leeg met domain `<naam>.pages.dev`, en een tweede regel
@@ -80,15 +84,15 @@ Wat de app zelf al regelt (in de repo):
 > Let op: de knop "Enable access policy" in de Pages-instellingen beschermt alleen de testversies en **niet** het
 > hoofdadres. Maak de applicatie daarom zelf aan zoals hierboven.
 
-### Icoon en manifest vrijgeven (voor installeren als app)
+### Optioneel: icoon en manifest vrijgeven (voor installeren als app)
 
-Browsers halen het app-icoon soms op zonder inlog-cookie. Dan krijg je geen icoon, of installeren mislukt.
-Geef alleen die bestanden vrij. Er staat niets in dat beschermd hoeft te worden:
+Meestal is dit niet nodig: de app haalt het icoon op met je inlog. Krijg je toch geen icoon op je beginscherm, of
+mislukt installeren als app, geef dan alleen die bestanden vrij. Er staat niets in dat beschermd hoeft te worden:
 
 1. **Add an application → Self-hosted**, naam `Murdoku icoon`.
-2. Domeinen:
-   - `<naam>.pages.dev` met path `icons/*`
-   - nog een regel `<naam>.pages.dev` met path `manifest.webmanifest`
+2. Bij **Destinations** twee regels:
+   - domain `<naam>.pages.dev` met path `icons/*`
+   - domain `<naam>.pages.dev` met path `manifest.webmanifest`
 3. Policy: Action **Bypass**, Include **Everyone**.
 
 ## 3b. Synchroniseren zonder token in de browser (aanrader, vóór je de site gebruikt)
@@ -107,10 +111,15 @@ synchronisatie. Het token komt nooit in een browser en alleen wie door de inlog 
    - Variable name: `GIST_TOKEN`.
    - Value: het token.
    - Environment: **Production** (en eventueel Preview).
-3. **Opnieuw uitrollen.** Deployments → bij de laatste: ⋯ → **Retry deployment**, of push iets naar `main`.
-   Een geheim werkt pas na een nieuwe uitrol.
+3. **Opnieuw bouwen.** Deployments → bij de laatste: ⋯ → **Retry deployment**, of push iets naar `main`.
+   Een geheim werkt pas na een nieuwe build.
 4. **Controleren.** Open de webversie, ⚙ Instellingen. Bij "Synchroniseren" staat dan geen tokenveld meer, alleen
    de knop en "✔ Gesynchroniseerd (...)".
+
+Doe dit **vóór je de site de eerste keer gebruikt**, zeker als je al op een ander apparaat speelt. Zonder token ziet
+de site je profielen van je andere apparaten niet, en maak je er misschien een tweede profiel met je naam (de app
+voegt die later wel samen, maar het is overzichtelijker zonder). Heb je al een token voor Murdoku, gebruik dan
+datzelfde; klik nooit op **Regenerate token** bij een token dat je al gebruikt.
 
 Let op: iedereen die je in de inlog-policy toelaat, synchroniseert dan met dezelfde gist. Ze zien dezelfde
 puzzels en profielen.
@@ -132,21 +141,33 @@ puzzels en profielen.
 - **iPad / iPhone (Safari):**
   1. Open het adres en log in.
   2. Deel-knop → **Zet op beginscherm**. Gebruik de app vanaf het beginscherm: daar wist Safari je gegevens niet.
-- **Android:** gewoon de bestaande app. Die heeft de site niet nodig.
+- **Android:** de Android-app ([installatie.md](installatie.md), stap 5), of de website in Chrome. De app heeft
+  de site niet nodig.
 
 Daarna op elk nieuw apparaat:
-1. Met stap 3b hoef je niets in te vullen: je puzzels en voortgang komen vanzelf binnen. Zonder stap 3b:
-   ⚙ Instellingen → **GitHub-token** invullen.
-2. Wil je op dat apparaat ook foto's scannen, vul dan ook de **API-sleutel** in.
+1. **"Wie speelt er?":** wacht een paar tellen tot je profielen binnen zijn, en kies je eigen naam.
+2. **Synchroniseren:** met stap 3b hoef je op de website niets in te vullen. Zonder stap 3b, en in de Android- en
+   iOS-app: ⚙ Instellingen → **Synchroniseren (GitHub-token)** invullen.
+3. **Scannen:** via de Claude-app hoef je niets in te stellen. Wil je op dat apparaat via de API scannen, vul dan
+   ook de **API-sleutel** in.
+
+Verhuis je naar een nieuw adres (een nieuw Pages-project), dan begint elke browser daar leeg: browsers bewaren
+gegevens per adres. Je puzzels, voortgang en profielen komen terug via de synchronisatie; de API-sleutel vul je
+opnieuw in, en de app op je beginscherm installeer je opnieuw. Een bestaand project kun je niet aan een andere repo
+koppelen (alleen **Disconnect**, en daarna kan het niet meer vanuit GitHub bouwen): maak dan een nieuw project.
 
 ## Als er iets misgaat
 
-- **Inlog verlopen** (na een maand): de app vraagt opnieuw om je e-mail. Synchroniseren werkt intussen gewoon,
-  want dat gaat rechtstreeks naar GitHub.
+- **Inlog verlopen** (na een maand): de app vraagt opnieuw om je e-mail. Spelen werkt intussen gewoon. Met stap 3b
+  wacht de synchronisatie van de website tot je weer ingelogd bent; zonder 3b gaat die rechtstreeks naar GitHub en
+  werkt hij gewoon door.
 - **Token mogelijk gelekt:**
   1. GitHub → Settings → Developer settings → trek het token in.
-  2. Maak een nieuw token met alleen het recht **gist**.
+  2. Maak een nieuw token met alleen **Gists: Read and write**.
   3. Vul het in op je apparaten en/of zet het als `GIST_TOKEN` bij de site (stap 3b).
 - **Iemand de toegang weer afnemen:** haal het adres weg uit de policy, en trek bij Zero Trust → My Team → Users
   de sessie in.
-- **Site uit de lucht halen:** Workers & Pages → project → Settings → Delete project.
+- **Geen inlogscherm in een privévenster:** Access dekt het adres nog niet. Controleer de twee regels bij
+  Destinations (stap 3). Tot dat goed staat, is de site openbaar.
+- **De website toont je profielen niet:** er is nog geen `GIST_TOKEN`, of er is daarna niet opnieuw gebouwd (stap 3b).
+- **Site uit de lucht halen:** Workers & Pages → project → Settings → helemaal onderaan Delete project.

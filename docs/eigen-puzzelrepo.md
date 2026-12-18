@@ -106,8 +106,12 @@ map gebruikt wordt: `node scripts/puzzles.mjs`.
 `build.sh` haalt bij elke build de nieuwste code op, zet je puzzels erin en levert de map `site/` af, plus de
 functie voor synchroniseren. Een push naar je puzzelrepo bouwt de site vanzelf opnieuw. Een nieuwe versie van de
 code komt mee bij de volgende build: klik bij je Pages-project op **Deployments → ⋯ → Retry deployment**. Beheer je
-zelf een fork van de code, dan kan dat automatisch met een deploy hook (de workflow **Update site** in deze repo,
-zie de opmerking bovenin `.github/workflows/deploy-hook.yml`).
+zelf een fork van de code, dan kan dat automatisch met een deploy hook:
+1. Bij je Pages-project: **Settings → Build → Deploy Hooks → +**, voor branch `main`. Kopieer het adres. Behandel
+   het als een wachtwoord: wie het heeft, kan je site laten bouwen.
+2. In je fork van de code: **Settings → Secrets and variables → Actions → New repository secret**, naam
+   `CLOUDFLARE_DEPLOY_HOOK`, en als waarde dat adres.
+3. Voortaan start de workflow **Update site** na elke push naar `main` van je fork een nieuwe build van je site.
 
 Zet je site **altijd achter de inlog** (Cloudflare Access) als er puzzels op staan die niet van jou zijn.
 

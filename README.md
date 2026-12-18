@@ -278,7 +278,7 @@ zat er te vaak één naast om het Claude als vast gegeven mee te geven.
 zoals hij op de foto staat. Elke naam is uniek: scan je een puzzel die je al hebt, dan geef je hem een andere naam,
 bijvoorbeeld met (2) erachter.
 
-Zonder API-sleutel kun je een puzzel ook zelf invoeren (**✏️ Zelf invoeren**) of een JSON-bestand importeren.
+Zonder te scannen kun je een puzzel ook zelf invoeren (**✏️ Zelf invoeren**) of een JSON-bestand importeren.
 Het formaat staat in [docs/puzzle-format.md](docs/puzzle-format.md).
 
 ## Android-app (Capacitor)

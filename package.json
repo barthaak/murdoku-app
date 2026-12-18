@@ -1,0 +1,25 @@
+{
+  "name": "murdoku-scanner",
+  "version": "1.4.116",
+  "private": true,
+  "description": "Scan een Murdoku-puzzel (foto/scan) en speel hem als interactieve digitale puzzel. Web-app + Android + iOS (Capacitor).",
+  "license": "MIT",
+  "scripts": {
+    "serve": "node scripts/serve.mjs 8765",
+    "vendor:sdk": "esbuild node_modules/@anthropic-ai/sdk/index.mjs --bundle --format=esm --platform=browser --minify --outfile=web/vendor/anthropic-sdk.js",
+    "cap:sync": "npm run vendor:sdk && npx cap sync android && node scripts/puzzles.mjs --into android/app/src/main/assets/public",
+    "android:open": "npx cap open android",
+    "ios:setup": "npm install @capacitor/ios && npx cap add ios",
+    "ios:open": "npm run vendor:sdk && npx cap sync ios && node scripts/puzzles.mjs --into ios/App/App/public && npx cap open ios"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

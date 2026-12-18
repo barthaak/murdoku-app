@@ -1,0 +1,8 @@
+// Gradle init script: redirect every Android build directory to a folder OUTSIDE the git repo.
+// Used by scripts/build-android.ps1 / build-android.sh. Target: $MURDOKU_BUILD_DIR (default ../../builds/android/gradle).
+def outRoot = System.getenv('MURDOKU_BUILD_DIR')
+gradle.allprojects { p ->
+    def root = outRoot ? new File(outRoot) : new File(p.rootDir, '../../builds/android/gradle')
+    def name = p.path == ':' ? '_root' : p.path.substring(1).replace(':', '_')
+    p.layout.buildDirectory.set(new File(root.canonicalPath, name))
+}

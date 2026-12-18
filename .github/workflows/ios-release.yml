@@ -1,0 +1,64 @@
+# Builds an UNSIGNED iOS app (.ipa) and attaches it to a GitHub release (the steps: scripts/build-ios.sh).
+# The book's puzzles are not in the public code: this IPA has only the example puzzle. The puzzle repo has the same
+# workflow, which builds the app with its puzzles.
+# AltStore / SideStore sign it with your own Apple ID when you install it on the iPad.
+# Start it by hand (Actions → iOS release → Run workflow) or push a tag "v1.2.3": macOS minutes are costly,
+# so it no longer runs on every version bump. The release is "v<version>"; the same version again replaces its IPA.
+name: iOS release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versie (bijv. 1.0.1)'
+        default: ''
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15-intel  # Intel: the Apple-silicon queue was stuck
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Version
+        id: v
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then V="${{ github.event.inputs.version }}"
+          else V=$(node -p "require('./package.json').version"); fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        run: |
+          npm ci
+          npm run vendor:sdk
+
+      - name: Build (unsigned)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD: ${{ github.run_number }}
+          OUT: ${{ github.workspace }}/MurdokuScanner.ipa
+        run: bash scripts/build-ios.sh
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          NOTES="Niet-ondertekende iOS-app voor AltStore/SideStore. Open MurdokuScanner.ipa op je iPad en kies 'Open in AltStore' (of AltStore → Mijn apps → +)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" MurdokuScanner.ipa --clobber
+          else
+            gh release create "$TAG" MurdokuScanner.ipa --title "Murdoku Scanner $TAG" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi

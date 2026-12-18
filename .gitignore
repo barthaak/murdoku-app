@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+# generated: npm run vendor:sdk
+web/vendor/
+
+# builds and other output: these go to ../builds (outside the repo); just in case:
+/builds/
+/dist/
+*.apk
+*.aab
+*.ipa
+
+# Capacitor native projects: keep sources, ignore build output and caches
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/.idea/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+ios/App/Pods/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+ios/DerivedData/
+ios/App/build/
+*.xcuserstate
+xcuserdata/
+
+# misc
+.DS_Store
+Thumbs.db
+*.log
+.env
+
+# the book's puzzles: in the private puzzle repo next to this one (see scripts/puzzles.mjs), never in this repo
+web/puzzles/

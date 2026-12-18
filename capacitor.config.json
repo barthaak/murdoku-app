@@ -1,0 +1,12 @@
+{
+  "appId": "app.murdokuscanner",
+  "appName": "Murdoku Scanner",
+  "webDir": "web",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": true
+  }
+}

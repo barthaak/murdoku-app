@@ -1,0 +1,13 @@
+# Response headers for the hosted web app (Cloudflare Pages reads this file; scripts/serve.mjs does too).
+# The Content-Security-Policy lets the page load code only from this site and talk only to Anthropic (scanning)
+# and GitHub (sync). Should the site ever be tampered with, injected code can't send the API key or the sync
+# token anywhere else.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com https://api.github.com https://gist.githubusercontent.com; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), microphone=(), payment=(), usb=()
+  X-Robots-Tag: noindex, nofollow
+
+/sw.js
+  Cache-Control: no-cache

@@ -1,14 +1,18 @@
 # Murdoku Scanner
 
 Maak een foto of upload een scan van een **Murdoku**-puzzel (uit een boek, tijdschrift of print) en speel hem als
-interactieve digitale puzzel — met dezelfde bediening als de online speler op murdoku.com:
+digitale puzzel, met dezelfde bediening als de online speler op murdoku.com:
 
-- tik op een verdachte om te selecteren, **houd een vakje ingedrukt** om te plaatsen, een korte tik zet een potloodnotitie;
-- automatische X'en in rij en kolom na plaatsen, X-gereedschap (ook slepen), gum (vasthouden = alles wissen), ongedaan maken;
-- gebied oplichten bij hover, hints, indienen met controle en "de moordenaar is …";
-- puzzels met onbekende gebiedsnamen (`???`) kun je benoemen door op het label te tikken;
-- timer, donkere modus, NL/EN, profielen per speler, voortgang wordt per puzzel bewaard en kan via een geheime
-  GitHub-gist tussen je apparaten gesynchroniseerd worden.
+- **spelen:** kies een verdachte, **tik** op een vakje voor een potloodnotitie en **houd een vakje ingedrukt** om hem
+  neer te zetten. Rij en kolom krijgen dan vanzelf X'en. Verder een X-gereedschap (ook slepend), een gum (vasthouden
+  wist alles), ongedaan maken en opnieuw;
+- **hints** die eerst alleen een duwtje geven en pas op verzoek concreter worden, en die eerst een foute notitie of
+  X aanwijzen;
+- **indienen** met controle, en daarna "de moordenaar is …";
+- gebieden zonder naam op de foto (`???`) benoem je zelf door op het label te tikken;
+- timer, donkere modus, Nederlands en Engels, en **profielen** voor iedere speler, elk met een eigen voortgang;
+- **synchroniseren**: je puzzels, voortgang en profielen gelijk op al je apparaten, via een geheime gist op je eigen
+  GitHub-account.
 
 De puzzels uit het Murdoku-boek zitten **niet** in deze repo: die vallen onder het auteursrecht van de makers.
 Zonder puzzels krijg je een zelfgemaakte voorbeeldpuzzel, en scan je of voer je zelf puzzels in. Heb je toegang
@@ -28,8 +32,9 @@ tot de privé-puzzelrepo, dan koppel je die eraan (zie [Waar de puzzels vandaan 
 >   [Aan de slag met Claude](#aan-de-slag-met-claude).
 > - **Zelf:** volg [docs/installatie.md](docs/installatie.md), stap voor stap.
 >
-> Beide leggen uit wat de repo bevat en wat je zelf instelt: een eigen fork, Cloudflare, synchronisatie,
-> profielen en een eigen Anthropic-sleutel voor het scannen.
+> Beide leggen uit wat je zelf instelt: een eigen fork, Cloudflare, synchronisatie, profielen en een eigen
+> Anthropic-sleutel voor het scannen. **Heb je toegang tot de privé-puzzelrepo** met de puzzels uit het boek?
+> Begin dan bij de README van die repo: die vervangt de eerste stappen, en je hebt geen fork van deze code nodig.
 
 ## Drie versies
 
@@ -55,14 +60,15 @@ elkaar: je voortgang op de telefoon-app staat dan ook op de website, en andersom
 
 | | |
 |---|---|
-| <img src="docs/img/home.png" width="260" alt="Startscherm"> | **Startscherm.** Bovenaan wie er speelt (👤), de taal, donkere modus en ⚙ Instellingen. Met **Foto maken** of **Foto / scan uploaden** zet je een nieuwe puzzel om. Onder **Recent geopend** staan de puzzels waar je mee bezig bent, daaronder alle puzzels per hoofdstuk, met hoeveel je er al hebt opgelost. |
-| <img src="docs/img/play.png" width="260" alt="Speelscherm"> | **Spelen.** Kies een verdachte onderaan en **tik** op een vakje voor een notitie (de letter), of **houd vast** om hem neer te zetten. Met **Kruisje** zet je X'en (ook slepend), met **Wissen** haal je ze weg. Rij en kolom van wie je neerzet krijgen vanzelf X'en. Rechtsboven loopt de tijd. |
+| <img src="docs/img/home.png" width="260" alt="Startscherm"> | **Startscherm.** Bovenaan wie er speelt (👤, tik erop om te wisselen), de taal, donkere modus en ⚙ Instellingen. Met **Foto maken** of **Foto / scan uploaden** zet je een nieuwe puzzel om. **Regels** legt het spel en de hoofdstukregels uit; onder **Meer** importeer je een JSON-bestand of voer je zelf een puzzel in. Onder **Recent geopend** staan de puzzels waar je mee bezig bent, daaronder alle puzzels per hoofdstuk, met hoeveel je er al hebt opgelost. |
+| <img src="docs/img/play.png" width="260" alt="Speelscherm"> | **Spelen.** Kies een verdachte onder het bord en **tik** op een vakje voor een notitie (de letter), of **houd vast** om hem neer te zetten. Rij en kolom van wie je neerzet krijgen vanzelf X'en. Met **Kruisje** zet je zelf X'en (ook slepend), met **Wissen** haal je dingen weg (vasthouden wist alles). Met **Indienen** controleer je je oplossing; onder **⋯** vind je de uitleg, de editor en opnieuw beginnen. Rechtsboven loopt de tijd. |
 | <img src="docs/img/hint.png" width="260" alt="Hint"> | **Hints.** Een hint geeft eerst alleen een duwtje in de goede richting. Met **Meer hulp** wordt hij concreter: waar je moet kijken, dan de hele redenering, en pas als laatste het antwoord. Klopt er iets niet in je notities of op het bord, dan wijst de hint dat eerst aan. Het venster kun je verslepen en groter maken. |
 | <img src="docs/img/editor.png" width="260" alt="Editor"> | **Editor.** Na het scannen opent de puzzel hier. De app controleert meteen of de puzzel precies één oplossing heeft. Zo niet, dan verbeter je gebieden, ondergrond, objecten, verdachten of aanwijzingen en controleer je opnieuw. |
-| <img src="docs/img/settings.png" width="260" alt="Instellingen"> | **Instellingen.** Hier vul je de **Anthropic API-sleutel** in (alleen nodig om te scannen) en het **GitHub-token** om te synchroniseren. Beide blijven op dit apparaat. |
+| <img src="docs/img/settings.png" width="260" alt="Instellingen"> | **Instellingen.** Hoe je speelt (automatische X'en, timer), en hoe je scant: **via de Claude-app** (gratis) of **via de API**, met je eigen **Anthropic API-sleutel**, model en grondigheid. Onderaan het **GitHub-token** om te synchroniseren (op een website met `GIST_TOKEN` is dat niet nodig). Sleutel en token blijven op dit apparaat. |
 | <img src="docs/img/play-dark.png" width="260" alt="Donkere modus"> | **Donkere modus**, voor 's avonds. |
 
-Op een computer of tablet staan de verdachten, het bord en het gereedschap naast elkaar:
+Alle screenshots tonen een zelfgemaakte voorbeeldpuzzel, niet een puzzel uit het boek. Op een computer of tablet
+staan de verdachten, het bord en het gereedschap naast elkaar:
 
 <p align="center"><img src="docs/img/desktop.png" width="760" alt="Speelscherm op een computer"></p>
 
@@ -158,9 +164,11 @@ ingekort):
 >
 > **Jij:** sanne-v, de fork staat er
 >
-> **Claude:** Mooi. Nu Cloudflare: maak een gratis account op dash.cloudflare.com, ga naar Workers & Pages →
-> Create → Pages → Connect to Git en kies `sanne-v/murdoku-app`. Vul daarna in: build command `npm run vendor:sdk`, output map `web` … Zeg het als de site
-> online staat, dan zetten we meteen de inlog ervoor.
+> **Claude:** Mooi. Nu Cloudflare: maak een gratis account op dash.cloudflare.com en ga naar Workers & Pages →
+> **Create application**. Je komt dan bij *Workers*: klik helemaal onderaan op **Continue to Pages**, dan
+> **Import an existing Git repository**, en kies `sanne-v/murdoku-app`. Vul in: build command
+> `npm run vendor:sdk`, output map `web` … Zeg het als de site online staat, dan zetten we meteen de inlog ervoor,
+> en daarna het token voor synchroniseren, nog vóór je de eerste keer gaat spelen.
 
 Claude doet zelf wat op je computer kan: de repo binnenhalen, de app lokaal starten, de Android-app bouwen. Wat
 een account vraagt (aanmelden bij GitHub, Cloudflare of Anthropic, tokens en sleutels maken, betalen) doe je zelf
@@ -243,8 +251,7 @@ bord, en elke gevonden uitsnede was het hele bord. Wordt het bord niet gevonden,
 scan kost door de uitsnede een paar cent meer. Het tellen van rijen, kolommen en muren is ook geprobeerd, maar dat
 zat er te vaak één naast om het Claude als vast gegeven mee te geven.
 
-**Analyseren via de Claude-app.** Dan
-leest je eigen Claude-app (claude.ai, of de Claude-app op je telefoon) de foto, op je abonnement:
+**Analyseren via de Claude-app.** Dan leest je eigen Claude-app (claude.ai, of de Claude-app op je telefoon) de foto, op je abonnement:
 1. **📤 Deel met Claude** stuurt alles in één keer naar de Claude-app: je foto's, de uitsnede van het raster en de
    instructie als tekstbestand. Je verstuurt het daar, zonder iets te typen. Kies Opus als je dat hebt. Delen komt in
    het gesprek dat in de Claude-app openstaat, dus open daar eerst een nieuw gesprek. Lukt delen niet (op een
@@ -278,8 +285,16 @@ App-iconen opnieuw maken: `python scripts/make-android-icons.py`.
 > ⚠️ Niet echt getest: de build werkt, maar de app is nauwelijks op een iPhone gebruikt. Op iPhone en iPad is de
 > website op je beginscherm de geteste weg.
 
-Zonder Mac: de workflow **iOS release** (`.github/workflows/ios-release.yml`, de stappen staan in `scripts/build-ios.sh`) bouwt op een macOS-runner een niet-ondertekende `MurdokuScanner.ipa` en zet die in een GitHub-release. Hij draait alleen als je hem zelf start: Actions → iOS release → Run workflow (of met een tag `v1.0.1`); de release heet `v<versie uit package.json>`. Zonder puzzels levert dat een app met alleen de voorbeeldpuzzel; de puzzelrepo heeft een eigen workflow die de app mét puzzels bouwt (daar, in een privé-repo, tellen macOS-minuten 10× mee). Download de IPA op de iPad en open hem in AltStore; AltStore ondertekent hem met je eigen Apple ID (7 dagen geldig, AltStore ververst dat). Synchroniseren gaat via dezelfde GitHub Gist als Android en web: vul in Instellingen hetzelfde token in.
-Staan de puzzels in een aparte puzzelrepo, start dan de workflow daar: die bouwt de app mét de puzzels.
+**Zonder Mac**, met GitHub Actions:
+1. Start de workflow **iOS release** zelf: Actions → iOS release → Run workflow (of push een tag als `v1.0.1`).
+   Hij bouwt op een macOS-runner een niet-ondertekende `MurdokuScanner.ipa` en zet die in een release
+   `v<versie uit package.json>`. De stappen staan in `scripts/build-ios.sh`.
+2. Download de IPA op je iPhone of iPad en open hem in AltStore of SideStore. Die ondertekenen hem met je eigen
+   Apple ID; dat is 7 dagen geldig en AltStore ververst het.
+3. Vul in ⚙ Instellingen hetzelfde GitHub-token in als op je andere apparaten.
+
+Uit deze repo komt een app met alleen de voorbeeldpuzzel. Wil je de puzzels uit het boek erin, start dan de
+workflow in de puzzelrepo: die bouwt de app mét de puzzels (in een privérepo tellen macOS-minuten wel 10× mee).
 
 Op een Mac met Xcode: `npm install`, `npm run ios:setup`, daarna `npm run ios:open` en in Xcode op je iPhone draaien.
 
@@ -288,25 +303,33 @@ Web-build (kopie + zip buiten de repo): `.\scripts\build-web.ps1`.
 ## Projectstructuur
 
 ```
-web/                  de app (statische bestanden)
-  index.html, css/, icons/, manifest.webmanifest, sw.js
-  js/app.js           schermen + navigatie
-  js/game.js          speelscherm (bediening zoals murdoku.com)
-  js/editor.js        puzzel-editor / correctie na scannen
-  js/scanner.js       foto -> puzzel-JSON (Claude vision)
-  js/solver.js        regels + oplosser (controleert uniciteit, hints, indienen)
-  js/model.js         JSON-formaat -> intern model
-  js/board.js, art.js, ui.js, i18n.js, storage.js, tutorial.js
-  puzzles/            niet in de repo: de puzzels uit de puzzelrepo (zie scripts/puzzles.mjs)
-functions/api/gh/     Cloudflare-functie: synchroniseren via de site, met het token als geheim
-docs/installatie.md   zelf werkend krijgen
-docs/img/             screenshots voor deze README
-CLAUDE.md             uitleg voor Claude Code (opzetten en aan de code werken)
-docs/cloudflare-hosting.md  online zetten achter een inlog
-docs/puzzle-format.md puzzelformaat
-scripts/              serve / build-scripts (output naar ../builds); dev-env.ps1 zoekt de tools
-android/              native Android-project (Capacitor)
-capacitor.config.json native wrapper (Android/iOS)
+web/                    de app (statische bestanden, geen build-stap)
+  index.html, css/, icons/, manifest.webmanifest, sw.js (offline werken)
+  js/app.js             schermen en navigatie
+  js/game.js            speelscherm (bediening zoals murdoku.com)
+  js/solver.js          regels en oplosser (precies één oplossing, indienen)
+  js/explain.js         de hints
+  js/editor.js          puzzel-editor, ook voor de correctie na een scan
+  js/scanner.js         foto -> puzzel-JSON (Claude vision, via de API of de Claude-app)
+  js/photo-grid.js      zoekt het bord in een foto en trekt het recht
+  js/scan-example.js    het ene voorbeeld dat bij een scan meegaat
+  js/storage.js         opslag op het apparaat (puzzels, voortgang per profiel, instellingen)
+  js/sync.js            synchroniseren met de gist
+  js/chapters.js        hoofdstukregels (de gegevens zelf staan bij de puzzels)
+  js/i18n.js            alle teksten, Nederlands en Engels
+  js/model.js, board.js, art.js, ui.js, tutorial.js, …
+  puzzles/              niet in de repo: de puzzels uit de puzzelrepo (zie scripts/puzzles.mjs)
+functions/api/gh/       Cloudflare-functie: synchroniseren via de site, met het token als geheim
+docs/
+  installatie.md        zelf werkend krijgen, stap voor stap
+  cloudflare-hosting.md online zetten achter een inlog
+  puzzle-format.md      het puzzelformaat
+  img/                  screenshots voor deze README
+scripts/                lokaal draaien en bouwen (output naar ../builds); dev-env.ps1 zoekt de tools
+android/                native Android-project (Capacitor)
+.github/workflows/      iOS release, en Update site (bouwt de site opnieuw na een push)
+capacitor.config.json   instellingen voor de Android- en iOS-app
+CLAUDE.md               uitleg voor Claude Code (opzetten en aan de code werken)
 ```
 
 ## Licentie

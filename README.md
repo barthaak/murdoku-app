@@ -274,6 +274,10 @@ zat er te vaak één naast om het Claude als vast gegeven mee te geven.
    dan kopieer je de foutmelding naar hetzelfde gesprek en plak je Claudes verbetering weer terug, net als de
    herstelronde van een gewone scan.
 
+**Een hoofdstuk inscannen.** Onder **📖 Regels** fotografeer je de uitlegpagina('s) van een nieuw hoofdstuk. Ook dat
+kan via de Claude-app (gratis, op dezelfde manier: delen, versturen, het JSON-antwoord terugplakken) of via de API
+(met je sleutel; maximaal zo'n $0,40 per hoofdstuk). De keuze is dezelfde als bij puzzels scannen.
+
 **De naam van een gescande puzzel.** Voordat een scan wordt opgeslagen, vraagt de app de naam. Die staat al ingevuld
 zoals hij op de foto staat. Elke naam is uniek: scan je een puzzel die je al hebt, dan geef je hem een andere naam,
 bijvoorbeeld met (2) erachter.

@@ -2,7 +2,7 @@ import { normalizePuzzle } from './model.js';
 import { buildBoard, esc } from './board.js';
 import { mountGame } from './game.js';
 import { mountEditor } from './editor.js';
-import { prepareImage, scanPuzzle, recheckPuzzle, imageFromDataUrl, testApiKey, scanChapter, maxScanCost, appScanFiles, appScanPrompt, checkAppAnswer, finishAppScan, repairText } from './scanner.js';
+import { prepareImage, scanPuzzle, recheckPuzzle, imageFromDataUrl, testApiKey, scanChapter, maxScanCost, appScanFiles, appScanPrompt, checkAppAnswer, finishAppScan, repairText, appChapterPrompt, appChapterFiles, chapterFromText, maxChapterCost } from './scanner.js';
 import { allChapters, applyChapters, generalRules, setBookChapters, chapterLabel, newChapterId } from './chapters.js';
 import { t, setLang, getLang } from './i18n.js';
 import { modal, message, h, toast, formatTime, ic } from './ui.js';
@@ -687,14 +687,14 @@ function apiCostText(images) {
   const imageCount = images ? images.length + images.filter((i) => i.board).length : 2;
   return `$${maxScanCost({ model: settings.model, effort: settings.scanEffort, imageCount }).toFixed(2)}`;
 }
-function askScanMethod(images) {
+function askScanMethod(images, cost = apiCostText(images)) {
   return new Promise((resolve) => {
     let result = null;
     const pick = settings.scanMethod === 'api' ? 'api' : 'app';
     const m = modal(`<div class="modal-head"><h3>🔍 ${t('viaTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body via-pick">
         <label class="chk opt"><input type="radio" name="via" value="app" ${pick === 'app' ? 'checked' : ''}> <span><b>🆓 ${t('viaApp')}</b><small>${t('viaAppSub')}</small></span></label>
-        <label class="chk opt"><input type="radio" name="via" value="api" ${pick === 'api' ? 'checked' : ''}> <span><b>⚡ ${t('viaApi')}</b><small>${t('viaApiSub', apiCostText(images))}</small></span></label>
+        <label class="chk opt"><input type="radio" name="via" value="api" ${pick === 'api' ? 'checked' : ''}> <span><b>⚡ ${t('viaApi')}</b><small>${t('viaApiSub', cost)}</small></span></label>
         <label class="chk remember"><input type="checkbox" name="remember" checked> <span>${t('viaRemember')}</span></label>
       </div>
       <div class="modal-foot"><button class="btn" data-close>${t('cancel')}</button><button class="btn primary ok">${t('freeNext')} ${ic('next')}</button></div>`, { onClose: () => resolve(result) });
@@ -729,32 +729,24 @@ const utf8Base64 = (text) => {
 const CLAUDE_ANDROID = 'com.anthropic.claude';
 const INSTRUCTION_FILE = 'murdoku-instructie.txt';
 
-// rechoose: back to the chapter choice (which starts this again)
-async function appScan(images, chosen, rechoose) {
-  const all = chapterList();
-  const opts = { chapters: all.filter((c) => !c.off || chosen?.includes(c.id)), chosenChapters: chosen, example: await scanExample(chosen) };
-  const prompt = appScanPrompt(images, opts);
-  // what goes into Claude's message box: the instruction itself is the attached text file
-  const message = t('freeMessage', INSTRUCTION_FILE);
-  const files = [
-    ...appScanFiles(images).map((f) => ({ name: f.name, base64: f.dataUrl.split(',')[1], type: 'image/jpeg', dataUrl: f.dataUrl })),
-    { name: INSTRUCTION_FILE, base64: utf8Base64(prompt), type: 'text/plain' },
-  ];
+// The dialog of the free route: share the photos and the instruction (a text file) with the Claude app, paste
+// Claude's answer back. files: [{ name, base64, type, dataUrl (images) }]. check(text, resultEl, close) handles a
+// pasted answer. top: optional HTML above the steps. Returns the modal.
+function freeDialog({ title, top = '', help = null, files, prompt, message, check, onClose }) {
   const fileObjs = files.map((f) => b64File(f.base64, f.name, f.type));
   // the Android app shares through its own bridge (its WebView has no navigator.share), straight to the Claude app
   const native = window.MurdokuNative?.share ? window.MurdokuNative : null;
   const canShare = !!native || !!navigator.canShare?.({ files: fileObjs });
   const pics = files.filter((f) => f.dataUrl);
-  const m = modal(`<div class="modal-head"><h3>🆓 ${t('freeScanTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
+  const m = modal(`<div class="modal-head"><h3>🆓 ${title}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body free-scan">
-      ${all.some((c) => !c.off) ? `<p class="free-chapter">📁 ${t('freeChapter')}: <b>${esc(chosen ? chosen.map((id) => chapterLabel(all.find((c) => c.id === id))).join(' + ') : t('freeChapterAuto'))}</b>
-        <button type="button" class="linkbtn rechoose">${t('freeChapterChange')}</button></p>` : '' /* (no chapters: nothing to choose) */}
+      ${top}
       <ol class="steps">
         <li><b>${t('freeStep1')}</b>
           <div class="thumbs free-imgs">${pics.map((f) => `<img src="${f.dataUrl}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('')}<span class="free-doc" title="${INSTRUCTION_FILE}">📄</span></div>
           ${canShare ? `<p class="muted"><small>${t('freeNewChat')}</small></p>
           <div class="h-buttons"><button class="btn primary big share">📤 ${t('freeShare')}</button></div>` : ''}
-          <p class="muted"><small>${t(canShare ? 'freeStep1Help' : 'freeStep1HelpSave')}</small></p>
+          <p class="muted"><small>${canShare ? help || t('freeStep1Help') : t('freeStep1HelpSave')}</small></p>
           <details class="free-alt" ${canShare ? '' : 'open'}><summary>${t('freeAlt')}</summary>
             <div class="h-buttons"><button class="btn dl">⬇️ ${t('freeDownload', pics.length)}</button>
               <button class="btn copy">📋 ${t('freeCopy')}</button>
@@ -766,9 +758,8 @@ async function appScan(images, chosen, rechoose) {
           <div class="free-result" aria-live="polite"></div></li>
       </ol>
     </div>
-    <div class="modal-foot spread"><button class="btn" data-close>${ic('back')} ${t('back')}</button></div>`, { wide: true, sticky: true });
+    <div class="modal-foot spread"><button class="btn" data-close>${ic('back')} ${t('back')}</button></div>`, { wide: true, sticky: true, onClose });
   const q = (sel) => m.el.querySelector(sel);
-  q('.rechoose')?.addEventListener('click', () => { m.close(); rechoose(); });
   q('.copy').addEventListener('click', async () => toast(await copyText(prompt) ? `📋 ${t('freeCopied')}` : t('freeCopyFailed')));
   q('.dl').addEventListener('click', () => {
     pics.forEach((f, i) => setTimeout(() => {
@@ -789,34 +780,104 @@ async function appScan(images, chosen, rechoose) {
   q('.paste').addEventListener('click', async () => {
     try { ta.value = await navigator.clipboard.readText(); } catch { toast(t('freePasteSelf')); ta.focus(); }
   });
-  const result = q('.free-result');
+  q('.check').addEventListener('click', () => {
+    const text = ta.value.trim();
+    if (!text) { ta.focus(); return; }
+    check(text, q('.free-result'), ta);
+  });
+  return m;
+}
+const imageFiles = (list) => list.map((f) => ({ name: f.name, base64: f.dataUrl.split(',')[1], type: 'image/jpeg', dataUrl: f.dataUrl }));
+const instructionFile = (prompt) => ({ name: INSTRUCTION_FILE, base64: utf8Base64(prompt), type: 'text/plain' });
+
+// rechoose: back to the chapter choice (which starts this again)
+async function appScan(images, chosen, rechoose) {
+  const all = chapterList();
+  const opts = { chapters: all.filter((c) => !c.off || chosen?.includes(c.id)), chosenChapters: chosen, example: await scanExample(chosen) };
+  const prompt = appScanPrompt(images, opts);
   let previous = null;
   const keep = async (puzzle) => {
     m.close();
     await storeScan(finishAppScan(puzzle, images), chosen, images);
   };
-  q('.check').addEventListener('click', async () => {
-    const text = ta.value.trim();
-    if (!text) { ta.focus(); return; }
-    result.innerHTML = `<p class="muted">${t('freeChecking')}</p>`;
-    let res;
-    try {
-      res = await checkAppAnswer(text, { chapters: opts.chapters, previous });
-    } catch {
-      result.innerHTML = `<p class="warn">${t('freeNoJson')}</p>`;
-      return;
-    }
-    previous = res.puzzle;
-    if (!res.feedback) { toast(`✔ ${t('freeOk')}`); await keep(res.puzzle); return; }
-    result.innerHTML = `<p class="warn">${t('freeProblems')}</p><ul class="muted">${res.feedback.slice(0, 4).map((f) => `<li><small>${esc(f)}</small></li>`).join('')}</ul>
-      <div class="h-buttons"><button class="btn primary copyfix">📋 ${t('freeCopyFix')}</button><button class="btn keepit">💾 ${t('freeKeep')}</button></div>
-      <p class="muted"><small>${t('freeFixHelp')}</small></p>`;
-    result.querySelector('.copyfix').addEventListener('click', async () => {
-      toast(await copyText(repairText(res.feedback)) ? `📋 ${t('freeCopied')}` : t('freeCopyFailed'));
-      ta.value = '';
-    });
-    result.querySelector('.keepit').addEventListener('click', () => keep(previous));
+  const m = freeDialog({
+    title: t('freeScanTitle'),
+    top: all.some((c) => !c.off) ? `<p class="free-chapter">📁 ${t('freeChapter')}: <b>${esc(chosen ? chosen.map((id) => chapterLabel(all.find((c) => c.id === id))).join(' + ') : t('freeChapterAuto'))}</b>
+        <button type="button" class="linkbtn rechoose">${t('freeChapterChange')}</button></p>` : '', /* (no chapters: nothing to choose) */
+    // what goes into Claude's message box: the instruction itself is the attached text file
+    files: [...imageFiles(appScanFiles(images)), instructionFile(prompt)],
+    prompt,
+    message: t('freeMessage', INSTRUCTION_FILE),
+    check: async (text, result, ta) => {
+      result.innerHTML = `<p class="muted">${t('freeChecking')}</p>`;
+      let res;
+      try {
+        res = await checkAppAnswer(text, { chapters: opts.chapters, previous });
+      } catch {
+        result.innerHTML = `<p class="warn">${t('freeNoJson')}</p>`;
+        return;
+      }
+      previous = res.puzzle;
+      if (!res.feedback) { toast(`✔ ${t('freeOk')}`); await keep(res.puzzle); return; }
+      result.innerHTML = `<p class="warn">${t('freeProblems')}</p><ul class="muted">${res.feedback.slice(0, 4).map((f) => `<li><small>${esc(f)}</small></li>`).join('')}</ul>
+        <div class="h-buttons"><button class="btn primary copyfix">📋 ${t('freeCopyFix')}</button><button class="btn keepit">💾 ${t('freeKeep')}</button></div>
+        <p class="muted"><small>${t('freeFixHelp')}</small></p>`;
+      result.querySelector('.copyfix').addEventListener('click', async () => {
+        toast(await copyText(repairText(res.feedback)) ? `📋 ${t('freeCopied')}` : t('freeCopyFailed'));
+        ta.value = '';
+      });
+      result.querySelector('.keepit').addEventListener('click', () => keep(previous));
+    },
   });
+  m.el.querySelector('.rechoose')?.addEventListener('click', () => { m.close(); rechoose(); });
+}
+
+// A chapter introduction read through the Claude app. Resolves to the chapter definition, or null (closed).
+function appChapterScan(images) {
+  return new Promise((resolve) => {
+    let done = null;
+    const prompt = appChapterPrompt(images);
+    const m = freeDialog({
+      title: t('freeChapterTitle'),
+      help: t('freeChapterHelp'),
+      files: [...imageFiles(appChapterFiles(images)), instructionFile(prompt)],
+      prompt,
+      message: t('freeChapterMessage', INSTRUCTION_FILE),
+      check: (text, result) => {
+        try {
+          done = chapterFromText(text);
+        } catch {
+          result.innerHTML = `<p class="warn">${t('freeNoChapterJson')}</p>`;
+          return;
+        }
+        m.close();
+      },
+      onClose: () => resolve(done),
+    });
+  });
+}
+
+// A chapter scan: via the Claude app or the API, as the user chooses (the same choice as for puzzles).
+// Resolves to the chapter (with what an API scan cost as `cost`, text, not saved), or null (cancelled or failed;
+// the user has been told).
+async function scanChapterVia(images) {
+  const cost = `$${maxChapterCost({ model: settings.model, imageCount: images.length }).toFixed(2)}`;
+  const via = settings.scanMethod === 'app' || settings.scanMethod === 'api' ? settings.scanMethod : await askScanMethod(images, cost);
+  if (!via) return null;
+  if (via === 'app') return appChapterScan(images);
+  // no key: the key dialog can still switch to the free route
+  if (!settings.apiKey) return new Promise((resolve) => requireKey(() => resolve(appChapterScan(images)), () => resolve(null)));
+  const w = progressModal(t('chapterScanning'));
+  try {
+    const ch = await scanChapter(images, w.opts);
+    w.close();
+    return Object.defineProperty(ch, 'cost', { value: w.cost ? w.costText() : '', enumerable: false });
+  } catch (e) {
+    w.close();
+    console.error(e);
+    if (!w.cancelled) message(t('scanFailed'), scanError(e));
+    return null;
+  }
 }
 
 // The name of a scanned puzzle, before it is saved: read from the photo, changeable, and unique among all puzzles
@@ -953,18 +1014,10 @@ function editChapter(existing = null) {
       let ch;
       if (mode === 'photo') {
         if (!images.length) { toast(t('needRulesPhoto')); return; }
-        if (!requireKey()) return;
-        const w = progressModal(t('chapterScanning'));
-        try {
-          const read = await scanChapter(images, w.opts);
-          w.close();
-          ch = { ...read, id, title: title || read.title, number: number ?? read.number ?? null };
-          if (w.cost) toast(w.costText(), 7000);
-        } catch (e) {
-          w.close();
-          if (!w.cancelled) message(t('scanFailed'), scanError(e));
-          return;
-        }
+        const read = await scanChapterVia(images);
+        if (!read) return;
+        ch = { ...read, id, title: title || read.title, number: number ?? read.number ?? null };
+        if (read.cost) toast(read.cost, 7000);
       } else if (mode === 'keep') {
         ch = { ...loadUserChapters()[existing.id], title, number };
       } else {
@@ -1064,29 +1117,20 @@ function showChapters() {
     }
     goBtn.disabled = !images.length;
   };
-  gatePhotoButtons(el);
   photoSources(el, add);
   goBtn.addEventListener('click', async () => {
-    if (!requireKey()) return;
-    const m = progressModal(t('chapterScanning'));
-    try {
-      const ch = await scanChapter(images, m.opts);
-      // the same chapter scanned again (same number and title) replaces the earlier one, whatever id Claude chose
-      const same = chapterList().find((c) => c.id === ch.id || (c.number != null && c.number === ch.number && String(c.title).toLowerCase() === String(ch.title).toLowerCase()));
-      if (same) ch.id = same.id;
-      delete ch.off;
-      saveUserChapter(ch);
-      m.close();
-      images.length = 0;
-      thumbs.innerHTML = '';
-      goBtn.disabled = true;
-      draw();
-      toast(`${t('chapterSaved', ch.title || ch.id)} ${m.costText()}`, 7000);
-    } catch (e) {
-      m.close();
-      console.error(e);
-      if (!m.cancelled) message(t('scanFailed'), scanError(e));
-    }
+    const ch = await scanChapterVia(images);
+    if (!ch) return;
+    // the same chapter scanned again (same number and title) replaces the earlier one, whatever id Claude chose
+    const same = chapterList().find((c) => c.id === ch.id || (c.number != null && c.number === ch.number && String(c.title).toLowerCase() === String(ch.title).toLowerCase()));
+    if (same) ch.id = same.id;
+    delete ch.off;
+    saveUserChapter(ch);
+    images.length = 0;
+    thumbs.innerHTML = '';
+    goBtn.disabled = true;
+    draw();
+    toast(`${t('chapterSaved', ch.title || ch.id)} ${ch.cost || ''}`, 7000);
   });
 }
 
@@ -1212,13 +1256,15 @@ async function runKeyTest(key, model, out) {
 // Scanning needs an Anthropic API key, but only on the device that scans (someone who only scans on the phone
 // doesn't need one on the laptop). So it isn't asked for up front: only when a scan starts, with a pointer to
 // the settings, where it is entered.
-function requireKey(onFree = null) {
+// onFree: offers the free route instead; onCancel: called when the dialog closes without it.
+function requireKey(onFree = null, onCancel = null) {
   if (settings.apiKey) return true;
   const m = modal(`<div class="modal-head"><h3>🔑 ${t('keyNeededTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body"><p>${t('keyNeededBody')}</p><p class="muted"><small>${t('keyWhy')}</small></p>
       ${onFree ? `<p>${t('keyOrFree')}</p>` : ''}</div>
-    <div class="modal-foot"><button class="btn" data-close>${t('cancel')}</button>${onFree ? `<button class="btn free">🆓 ${t('freeScanBtn')}</button>` : ''}<button class="btn primary toset">⚙ ${t('keyGoSettings')}</button></div>`);
-  m.el.querySelector('.free')?.addEventListener('click', () => { m.close(); onFree(); });
+    <div class="modal-foot"><button class="btn" data-close>${t('cancel')}</button>${onFree ? `<button class="btn free">🆓 ${t('freeScanBtn')}</button>` : ''}<button class="btn primary toset">⚙ ${t('keyGoSettings')}</button></div>`, { onClose: () => { if (!freed) onCancel?.(); } });
+  let freed = false;
+  m.el.querySelector('.free')?.addEventListener('click', () => { freed = true; m.close(); onFree(); });
   m.el.querySelector('.toset').addEventListener('click', () => {
     m.close();
     openSettings(() => { if (settings.apiKey) toast(`🔑 ${t('keySet')}`); }, { focusKey: true });
@@ -1244,13 +1290,6 @@ function takeSharedPhotos() {
   else { pendingFiles = files; go('#/scan'); }
 }
 window.murdokuShared = takeSharedPhotos;
-
-// the take-photo / upload buttons (labels around a file input) first check for a key
-function gatePhotoButtons(scope) {
-  for (const inp of scope.querySelectorAll('input.cam, input.upl')) {
-    inp.closest('label')?.addEventListener('click', (e) => { if (!settings.apiKey) { e.preventDefault(); requireKey(); } });
-  }
-}
 
 // ---------------- profiles ----------------
 // Everyone shares the puzzles; each profile has its own progress. The choice is per device, the list is synced.

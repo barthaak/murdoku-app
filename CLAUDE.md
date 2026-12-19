@@ -44,7 +44,7 @@ Walk them through [docs/installatie.md](docs/installatie.md), step by step. It i
    Analyseren via): **via the Claude app** (default, free within their Claude subscription: share the photos with
    their own Claude app, paste the answer back; no key needed), or **via the API** (automatic, paid per scan): their
    own key from console.anthropic.com (a separate account from the subscription), with a monthly limit, entered in
-   ⚙ Instellingen.
+   ⚙ Instellingen. Chapter introductions (📖 Regels) are scanned the same two ways.
 
 Which steps they need depends on what they want: just playing on one computer needs only Node and
 `scripts/serve.ps1`; playing on a phone needs the site (2) or the APK (5); several devices need sync (3);

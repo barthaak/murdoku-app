@@ -483,6 +483,11 @@ export function maxScanCost({ model, effort, imageCount = 2 } = {}) {
   if (level !== 'low') usd += MAX_REPAIRS * (input * pr + first * pi + 1000 * pi + REPAIR_BUDGET * po);
   return usd / 1e6;
 }
+// The most one chapter scan (API) can cost: one round with its full output budget.
+export function maxChapterCost({ model, imageCount = 2 } = {}) {
+  const [, po, pw] = PRICES[model] || PRICES['claude-opus-5-5'];
+  return ((10000 + imageCount * 2500) * pw + 16000 * po) / 1e6;
+}
 function addCost(cost, u, model) {
   const [pi, po, pw, pr] = PRICES[model] || PRICES['claude-opus-5-5'];
   const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
@@ -509,7 +514,7 @@ export async function scanChapter(images, { apiKey, model, signal, onProgress, o
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     // the puzzle format explained, without the trailing example announcement
-    system: SYSTEM.replace(/Here is a complete, correct example[^\n]*\n?$/, '') + '\n\n' + CHAPTER_SCAN_PROMPT,
+    system: CHAPTER_SYSTEM(),
     messages: [{ role: 'user', content }],
   }, { signal });
   stream.on('thinking', (d) => { prog.phase = 'thinking'; prog.thinking += d.length; onProgress?.({ ...prog }); });
@@ -523,7 +528,26 @@ export async function scanChapter(images, { apiKey, model, signal, onProgress, o
     if (u) { addCost(cost, u, model); onCost?.({ ...cost }); }
   }
   if (msg.stop_reason === 'refusal') throw new Error('Het model weigerde dit verzoek.');
-  const ch = extractJson(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+  return chapterFromText(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+}
+
+// the instructions for reading a chapter introduction (API scan and Claude app alike)
+const CHAPTER_SYSTEM = () => SYSTEM.replace(/Here is a complete, correct example[^\n]*\n?$/, '') + '\n\n' + CHAPTER_SCAN_PROMPT;
+
+// The same chapter scan through the user's own Claude app: one text with the whole instruction, the photos attached.
+export function appChapterPrompt(images) {
+  const list = images.map((img, k) => `Image ${k} = murdoku-hoofdstuk-${k + 1}.jpg (${img.canvas.width}×${img.canvas.height} px)`);
+  return 'TASK: turn the attached photos of a Murdoku chapter introduction into the chapter JSON described below, and answer with that JSON.\n\n'
+    + CHAPTER_SYSTEM() + `\n\n---\n\nThe attached images, in this order:\n${list.join('\n')}\n\nTurn this chapter introduction into the chapter JSON.`;
+}
+export function appChapterFiles(images) {
+  return images.map((img, i) => ({ name: `murdoku-hoofdstuk-${i + 1}.jpg`, dataUrl: img.dataUrl }));
+}
+
+// Claude's answer (API or pasted from the Claude app) -> a chapter definition. Throws when there is no chapter JSON.
+export function chapterFromText(text) {
+  const ch = extractJson(text);
+  if (!ch || typeof ch !== 'object' || Array.isArray(ch) || !(ch.title || ch.rules || ch.summary)) throw new Error('no chapter');
   ch.id = String(ch.id || ch.title || 'hoofdstuk').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hoofdstuk';
   for (const k of ['summary', 'occupiable', 'notOccupiable', 'rules', 'roles']) if (!Array.isArray(ch[k])) ch[k] = [];
   return ch;

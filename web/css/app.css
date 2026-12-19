@@ -195,6 +195,13 @@ body.dark .tool.active small { color: #1b1b1baa; }
 /* ---------- board ---------- */
 .board { position: relative; width: 100%; aspect-ratio: var(--cols) / var(--rows); border: 5px solid var(--wallc); background: #000; box-shadow: 10px 10px 0 #0003; user-select: none; touch-action: pan-y pinch-zoom; }
 .board.xmode, .board.erasemode, .board.paint { touch-action: none; }
+/* row and column numbers just outside the board, small and quiet */
+.board.coords { --cpad: 14px; margin: var(--cpad) 0 0 var(--cpad); width: calc(100% - var(--cpad)); }
+.coord-cols, .coord-rows { position: absolute; display: grid; pointer-events: none; color: var(--muted); font-size: clamp(8px, calc(var(--cellpx, 40px) * .24), 11px); font-weight: 600; line-height: 1; opacity: .75; font-variant-numeric: tabular-nums; }
+.coord-cols { left: 0; right: 0; bottom: calc(100% + 7px); grid-template-columns: repeat(var(--cols), 1fr); }
+.coord-rows { top: 0; bottom: 0; right: calc(100% + 7px); grid-template-rows: repeat(var(--rows), 1fr); }
+.coord-cols span, .coord-rows span { display: flex; align-items: center; justify-content: center; }
+.coord-rows span { justify-content: flex-end; }
 .board.small { border-width: 3px; box-shadow: none; --wall: 2px; pointer-events: auto; }
 .board .grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); }
 .cell { position: relative; outline: 1px solid #0006; outline-offset: -.5px; cursor: pointer; }

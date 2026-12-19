@@ -6,7 +6,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&
 
 // Builds the static part of a board (terrain, walls, objects, labels) into `el`.
 // Returns { cellEls[r][c], layerEl } so callers can add dynamic overlays.
-export function buildBoard(el, p, { regionLabel, onLabelClick, small = false } = {}) {
+export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, coords = false } = {}) {
   el.innerHTML = '';
   el.classList.add('board');
   el.classList.toggle('small', small);
@@ -81,6 +81,19 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false } =
     el.appendChild(under);
   }
   el.appendChild(grid);
+  // row and column numbers along the top and left edge (the hints speak of "row 8, column 3")
+  el.classList.toggle('coords', coords);
+  if (coords) {
+    const line = (cls, n) => {
+      const d = document.createElement('div');
+      d.className = cls;
+      d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = Array.from({ length: n }, (_, k) => `<span>${k + 1}</span>`).join('');
+      el.appendChild(d);
+    };
+    line('coord-cols', p.cols);
+    line('coord-rows', p.rows);
+  }
 
   const layer = document.createElement('div');
   layer.className = 'layer';

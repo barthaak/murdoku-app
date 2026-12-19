@@ -306,7 +306,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
 
   const regionLabel = (reg) => reg.name || prog.names[reg.id] || '???';
   function drawBoard() {
-    ({ cellEls } = buildBoard(boardEl, p, { regionLabel, onLabelClick: hasUnknown ? chooseName : null }));
+    ({ cellEls } = buildBoard(boardEl, p, { regionLabel, onLabelClick: hasUnknown ? chooseName : null, coords: true }));
     boardEl.querySelectorAll('.rlabel.unknown').forEach((b) => b.classList.toggle('named', !!prog.names[b.dataset.region]));
     refresh();
   }

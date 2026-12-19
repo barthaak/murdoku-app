@@ -1,6 +1,6 @@
 // Puzzle editor: correct a scanned puzzle (areas, terrain, objects, suspects, rules) and verify it has one solution.
 import { normalizePuzzle, compactPuzzle } from './model.js';
-import { buildBoard, esc } from './board.js';
+import { buildBoard, esc, seatIcons, pieceHtml } from './board.js';
 import { checkAsync, cancelCheck } from './analysis.js';
 import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor } from './art.js';
 import { t, getLang } from './i18n.js';
@@ -176,7 +176,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     if (showSolution && lastAnalysis && lastAnalysis.solution) {
       lastAnalysis.solution.forEach(([r, c], i) => {
         const s = p.suspects[i];
-        cellEls[r][c].querySelector('.piece').innerHTML = `${avatarHtml(s, i, 'onboard')}<span class="pletter">${esc(s.name[0])}</span>`;
+        cellEls[r][c].querySelector('.piece').innerHTML = pieceHtml(avatarHtml(s, i, 'onboard'), s.name[0], seatIcons(p).get(`${r},${c}`));
         cellEls[r][c].classList.add('has-piece');
       });
     }

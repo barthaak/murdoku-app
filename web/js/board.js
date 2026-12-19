@@ -4,6 +4,25 @@ import { BOAT_KINDS } from './solver.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+// The objects a person can stand on that fill one square (a chair, a horse, a barrel…): a person placed there covers
+// it, so the piece shows it as a small badge. "r,c" -> the object's icon. Not marks, doors in a wall, or objects on
+// the line between squares (those stay visible next to the piece).
+export function seatIcons(p) {
+  const out = new Map();
+  for (const o of p.objects || []) {
+    if (!o.cells || o.cells.length !== 1 || o.occupiable === false || o.type === 'mark' || o.between || o.corner) continue;
+    if (isDoorway(o.type, o.icon)) continue;
+    const [r, c] = o.cells[0];
+    out.set(`${r},${c}`, objectIcon(o.type, o.icon, true));
+  }
+  return out;
+}
+const seatHtml = (icon) => (icon ? `<span class="seat">${icon}</span>` : '');
+// a placed person: portrait, first letter, and what they stand on
+export function pieceHtml(avatar, letter, seat) {
+  return `${avatar}<span class="pletter">${esc(letter)}</span>${seatHtml(seat)}`;
+}
+
 // Builds the static part of a board (terrain, walls, objects, labels) into `el`.
 // Returns { cellEls[r][c], layerEl } so callers can add dynamic overlays.
 export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, coords = false } = {}) {

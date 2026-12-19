@@ -1,5 +1,5 @@
 // The play screen: mirrors the murdoku.com player (select suspect, tap = note, hold = place, X tool, undo, hint, submit).
-import { buildBoard, clueHtml, esc } from './board.js';
+import { buildBoard, clueHtml, esc, seatIcons, pieceHtml } from './board.js';
 import { checkPlacement, murdererOf, cellAt } from './solver.js';
 import { analyseAsync, hintAsync } from './analysis.js';
 import { labelCell } from './model.js';
@@ -120,6 +120,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const cardsEl = el.querySelector('.cards');
   const timerEl = el.querySelector('.timer');
   let cellEls = [];
+  const seats = seatIcons(p); // what a placed person can stand on, shown on their piece
 
   // computer / landscape: the board fits the middle column in width AND height (a tall puzzle such as 7×9 would
   // otherwise need scrolling). Phones and upright tablets keep their own layout from the CSS.
@@ -509,7 +510,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         const pieceEl = d.querySelector('.piece');
         if (at >= 0) {
           const s = p.suspects[at];
-          pieceEl.innerHTML = `${avatarHtml(s, at, 'onboard')}<span class="pletter">${esc(s.name[0])}</span>`;
+          pieceEl.innerHTML = pieceHtml(avatarHtml(s, at, 'onboard'), s.name[0], seats.get(k));
           d.classList.add('has-piece');
         } else {
           pieceEl.innerHTML = '';

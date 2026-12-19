@@ -328,7 +328,8 @@ function placeLabels(el, labels, p) {
       if (edge ? v || hz : v && hz) joints.push([x, y, edge ? 0.25 : 1.5, !edge]);
     }
   const ov = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
-  // squares with a person on them (set by the game): their letter in the top-left corner stays visible
+  // squares with a person on them (set by the game): their letter in the top-left corner stays visible,
+  // and so does the badge in the top-right corner, if there is one ([row, column, badge])
   const avoid = el.__avoid || [];
   // The line between this area and the one below, as far as it runs along the same two areas: a label must leave a
   // bit of it visible, or the player cannot see that the area ends there (a narrow room above another).
@@ -427,7 +428,11 @@ function placeLabels(el, labels, p) {
           let outside = 0;
           for (let x = Math.max(0, Math.floor(x0)); x < Math.min(p.cols, Math.ceil(x1)); x++) if (id(r, x) !== reg.id) outside += ov(x0, x1, x, x + 1);
           cost += 0.4 * outside + 1.2 * Math.max(0, outside - 0.7);
-          for (const [pr, pc] of avoid) if (ov(x0, x1, pc - 0.05, pc + 0.5) > 0.02 && ov(y0, y1, pr - 0.05, pr + 0.4) > 0.02) cost += 2;
+          for (const [pr, pc, badge] of avoid) {
+            if (ov(y0, y1, pr - 0.05, pr + 0.4) <= 0.02) continue;
+            if (ov(x0, x1, pc - 0.05, pc + 0.5) > 0.02) cost += 2;
+            if (badge && ov(x0, x1, pc + 0.58, pc + 1.02) > 0.02) cost += 1;
+          }
           if (!best || cost < best.cost - 1e-9) best = { ax: (x0 + x1) / 2, r, c, cost, hide, rc: [x0, y0, x1, y1] };
         }
       }

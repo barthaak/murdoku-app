@@ -498,8 +498,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // ---------- rendering of dynamic state ----------
   let avoidKey = '';
   function refresh() {
-    // area labels make way for the letters of the people on the board
-    const pieces = prog.placed.filter(Boolean);
+    // area labels make way for the letters (and the badges, if any) of the people on the board
+    const pieces = prog.placed.filter(Boolean).map(([r, c]) => [r, c, seats.has(key(r, c))]);
     const nowKey = pieces.map(String).join('|');
     if (nowKey !== avoidKey) { avoidKey = nowKey; boardEl.__avoid = pieces; boardEl.__relabel?.(); }
     for (let r = 0; r < p.rows; r++)

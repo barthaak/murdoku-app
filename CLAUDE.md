@@ -6,7 +6,12 @@ The docs and the app's texts are in Dutch (the app also has English); answer the
 
 ## Someone just cloned this and asks how to get it working
 
-Walk them through [docs/installatie.md](docs/installatie.md), step by step. It is the setup guide. Summary:
+Start with a short overview before any step, taken from the README section **Voordat je begint** (its tables
+"Wat wil je?" and "Wie doet wat?"): what they will need (accounts, software, costs) for what they want, what they
+do themselves and what you do. Then ask what they want (which devices, sync, more players, Android, scanning, a
+puzzle repo they were given access to) and do only those steps.
+
+Then walk them through [docs/installatie.md](docs/installatie.md), step by step. It is the setup guide. Summary:
 
 1. **Own fork on GitHub** (step 1): the Fork button; updating is Sync fork. Cloudflare must be connected to a repo
    they own. If they have access to someone's private puzzle repo (e.g. the book's puzzles), its README replaces

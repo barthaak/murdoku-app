@@ -29,15 +29,48 @@ met alleen puzzelbestanden. Die kun je zelf maken met je eigen puzzels (zie
   <img src="docs/img/hint.png" width="230" alt="Een hint">
 </p>
 
-> **Zelf gebruiken?** Er zijn twee manieren om je eigen app werkend te krijgen:
-> - **Met Claude:** open de map in Claude Code en vraag "help me deze app werkend te krijgen". Zie
->   [Aan de slag met Claude](#aan-de-slag-met-claude).
-> - **Zelf:** volg [docs/installatie.md](docs/installatie.md), stap voor stap.
->
-> Beide leggen uit wat je zelf instelt: een eigen fork, Cloudflare, synchronisatie, profielen en een eigen
-> Anthropic-sleutel voor het scannen. **Heb je toegang gekregen tot een puzzelrepo**, zoals die met de puzzels uit
-> het boek? Begin dan bij de README van die repo: die vervangt de eerste stappen, en je hebt geen fork van deze
-> code nodig.
+## Voordat je begint
+
+Wil je de app zelf gebruiken? Dan krijg je je **eigen** Murdoku-app, met je eigen puzzels, voortgang en profielen.
+Er wordt niets gedeeld met de maker, en andersom. Je kunt het op twee manieren opzetten:
+
+- **Met Claude:** open de map in [Claude Code](https://claude.com/claude-code) en vraag *"help me deze app werkend
+  te krijgen"*. Claude laat eerst dit overzicht zien, vraagt wat je wilt en loopt dan met je door de stappen. Zie
+  [Aan de slag met Claude](#aan-de-slag-met-claude).
+- **Zelf:** volg [docs/installatie.md](docs/installatie.md), stap voor stap. Alles wat hieronder bij *Claude* staat,
+  doe je dan zelf. Voor de website heb je alleen je browser nodig; lokaal spelen en de
+  Android-app vragen een paar commando's in een terminal. Programmeren hoeft niet.
+
+Heb je toegang gekregen tot een **puzzelrepo**, zoals die met de puzzels uit het boek? Begin dan bij de README van
+die repo. Die vervangt stap 1 en 2, en je hebt geen fork van deze code nodig.
+
+### Wat wil je?
+
+Je hoeft niet alles te doen: kies wat je wilt, en sla de rest over.
+
+| Je wilt… | Dan heb je nodig | Stappen in [installatie.md](docs/installatie.md) |
+|---|---|---|
+| alleen spelen op deze computer | [Node.js](https://nodejs.org) 22 of nieuwer | [Snel starten](#snel-starten-web), meer niet |
+| spelen op je telefoon, tablet of andere computer | een GitHub- en een Cloudflare-account (allebei gratis) | 1, 2 en 5 |
+| op meerdere apparaten met dezelfde voortgang | een GitHub-token met alleen gist-rechten | 3, **voordat** je op een tweede apparaat begint |
+| met meerdere spelers | niets: profielen zitten in de app | 4 |
+| de Android-app | [Android Studio](https://developer.android.com/studio) en Node.js op je computer | 5 |
+| puzzels of hoofdstukken scannen van een foto | **gratis:** een Claude-abonnement met de Claude-app. **Of betaald:** een API-sleutel van [console.anthropic.com](https://console.anthropic.com), maximaal zo'n $0,90 per puzzel | 6 |
+
+### Wie doet wat?
+
+| | Jij | Claude (of jijzelf, zonder Claude) |
+|---|---|---|
+| **GitHub** | account maken, op **Fork** klikken, een token maken | de fork naar je computer halen |
+| **Cloudflare** | account maken, de site aanmaken en de inlog ervoor zetten (Claude zegt waar je moet klikken) | controleren of de site echt achter de inlog zit |
+| **Synchroniseren** | het token invullen in de app, of als geheim bij Cloudflare | - |
+| **Android** | Android Studio installeren, de APK op je telefoon zetten | de APK bouwen |
+| **Lokaal spelen** | - | de app starten |
+| **Spelen** | je naam kiezen bij "Wie speelt er?" | - |
+| **Scannen** | foto maken; de foto's delen met je Claude-app en het antwoord terugplakken, of je API-sleutel invullen | - |
+
+Sleutels en tokens vul je **altijd zelf** in, in de app of bij Cloudflare. Claude vraagt er nooit om en zet ze
+nergens neer. Zet ze ook zelf nooit in een bestand in de repo.
 
 ## Drie versies
 
@@ -158,7 +191,8 @@ Windows of Mac (tabblad **Code**) of in een terminal.
 2. Open die map in Claude Code.
 3. Vraag bijvoorbeeld: *"Help me deze app werkend te krijgen."*
 
-Claude vraagt eerst wat je wilt, want daarvan hangt af welke stappen nodig zijn. Zo kan dat gaan (een voorbeeld,
+Claude laat eerst zien wat je nodig hebt (het overzicht in [Voordat je begint](#voordat-je-begint)) en vraagt wat
+je wilt, want daarvan hangt af welke stappen nodig zijn. Zo kan dat gaan (een voorbeeld,
 ingekort):
 
 > **Jij:** Help me deze app werkend te krijgen.
@@ -170,8 +204,8 @@ ingekort):
 >
 > **Jij:** Op mijn iPhone en laptop, gelijk houden graag, en scannen hoeft niet.
 >
-> **Claude:** Dan zetten we de app online met Cloudflare, achter een inlog, met synchronisatie. Scannen en de
-> Anthropic-sleutel slaan we over. Stap 1 is een eigen fork van de repo op GitHub: klik op de pagina van de
+> **Claude:** Dan zetten we de app online met Cloudflare, achter een inlog, met synchronisatie. Scannen slaan we
+> over. Stap 1 is een eigen fork van de repo op GitHub: klik op de pagina van de
 > repo op **Fork**. Hoe heet je GitHub-account?
 >
 > **Jij:** sanne-v, de fork staat er

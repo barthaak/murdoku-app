@@ -773,7 +773,18 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // "X can't be on that square: then the rule '...' can no longer hold" (a rule of the puzzle, or of its chapter)
   const ruleWhy = (who, at, r) => (r.text ? t('hRuleClash', who, at, clueHtml(r.text)) : t('hChapterClash', who, at, esc(r.chapter)));
   // not there by what is said about this person themself: their own clue, or a sentence of the page about them
-  const ownWhy = (who, at, i, w) => (w.ci != null ? t('hNotHereRef', who, at, partRef(i, w.ci)) : t('hNotHereClue', who, at));
+  const ownWhy = (who, at, i, w, cells = [w.cell]) => (w.ci != null ? t('hNotHereRef', who, at, partRef(i, w.ci)) + areaWhy(who, i, w.ci, cells) : t('hNotHereClue', who, at));
+  // "in their own area": say which area that is and which area these squares are in, when the sentence doesn't name it
+  function areaWhy(who, i, ci, cells) {
+    const k = p.suspects[i].constraints[ci];
+    const regs = k.type === 'in' ? [k.region] : k.type === 'any' && k.of?.length && k.of.every((x) => x.type === 'in') ? k.of.map((x) => x.region) : [];
+    const nameOfReg = (id) => p.regions.find((r) => r.id === id)?.name;
+    const here = [...new Set(cells.map(([r, c]) => cellAt(p, r, c).r))];
+    if (!regs.length || ![...regs, ...here].every(nameOfReg)) return '';
+    const said = (k.text || p.suspects[i].clue || '').replace(/\*/g, '').toLowerCase();
+    if (regs.every((id) => said.includes(nameOfReg(id).toLowerCase()))) return '';
+    return ' ' + t('hAreaWhy', who, joinWith(regs.map(regName), 'or'), joinWith(here.map(regName), 'and'), cells.length);
+  }
   const mustClue = (j) => ((p.suspects[j].constraints || []).some((k) => !k._rule && fromPage(p, j, k)) ? 'hMustClueRule' : 'hMustClue');
   function closeHint() {
     clearMarks();
@@ -961,7 +972,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         const items = groups.map(({ w, cells }) => {
           const at = joinWith(cells.map(sq), 'or');
           if (w.rule) return ruleWhy(who, at, w.rule);
-          if (w.own) return w.own === 'occ' ? t('hNotHereOcc', who, at) : ownWhy(who, at, i, w);
+          if (w.own) return w.own === 'occ' ? t('hNotHereOcc', who, at) : ownWhy(who, at, i, w, cells);
           if (w.via) return viaText(who, at, w, i);
           if (w.steps) return `${t('hNotHere', who, at)} ${w.steps.map((st) => stepText({ ...st, cells: [w.cell], one: true }, i)).join(' ')}`;
           return `${t('hNotHereTry', who, at)}<ul class="story"><li>${story(w.trial)}</li></ul>`;

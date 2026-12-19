@@ -96,6 +96,23 @@ function selfParts(k) {
   }
   return [];
 }
+// A sentence printed for the whole puzzle ("Anna, Betsy and Gideon were each in their own area") is stored with the
+// people it is about, but it is not their own clue: a hint must name the sentence, not "Anna's clue".
+const plainText = (s) => String(s || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+export function fromPage(p, i, k) {
+  if (!k) return false;
+  if (k._rule) return true;
+  const txt = plainText(k.text);
+  return !!txt && plainText(p.note).includes(txt) && !plainText(p.suspects[i].clue).includes(txt);
+}
+// which part makes square x impossible for person i by itself: { own: 'clue', ci (its index), page }
+function ownClash(p, i, x, M) {
+  const ks = p.suspects[i].constraints || [];
+  const bad = rulesFor(p, M)[i].filter((r) => selfParts(r).some((k) => !evalSelf(p, k, i, x, M, p.suspects.length)))
+    .map((r) => srcOf.get(r)).filter((ci) => ci != null);
+  const ci = bad.find((c) => !fromPage(p, i, ks[c])) ?? bad[0]; // (their own clue says it plainest)
+  return { own: 'clue', ...(ci != null ? { ci, page: fromPage(p, i, ks[ci]) } : {}) };
+}
 // "the only one ..." clues: what nobody else may do
 function exclusive(k) {
   if (k.type !== 'only') return null;
@@ -897,7 +914,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         const solo = Array(n).fill(null);
         solo[o] = b;
         const r = rules.find((k) => !evalConstraint(p, k, o, solo, M));
-        why = r ? { kind: 'rule', rule: ruleRef(r) } : { kind: 'clue' };
+        const own1 = r ? null : ownClash(p, o, y, M);
+        why = r ? { kind: 'rule', rule: ruleRef(r) } : own1.page && p.suspects[o].constraints[own1.ci].text ? { kind: 'rule', rule: { text: p.suspects[o].constraints[own1.ci].text } } : { kind: 'clue' };
       } else why = { kind: 'earlier' };
       out.push({ cell: b, ...why });
     }
@@ -1001,7 +1019,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const others = placed.map((q, j) => (inLine[j] ? null : q));
     const rule = ruleClash(p, others, i, x) || ruleClash(p, placed, i, x);
     if (rule) return { ...base, rule: ruleRef(rule) };
-    if (!unaryCells(p, i, M).some(([r, c]) => r * C0 + c === x)) return { ...base, own: 'clue' };
+    if (!unaryCells(p, i, M).some(([r, c]) => r * C0 + c === x)) return { ...base, ...ownClash(p, i, x, M) };
     if (inLine.some(Boolean)) {
       const own = (propagate(p, others, null, M).why[i] || []).filter((w) => w.cell === x);
       if (own.length && own.every((w) => w.round === 1 && w.tech !== 'block')) return { ...base, steps: stepsFor(i, x, own) };
@@ -1010,7 +1028,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     if (direct(steps)) return { ...base, steps: stepsFor(i, x, steps) };
     const via = viaOthers(i, x);
     if (via) return { ...base, ...via };
-    if (!unaryCells(p, i, M).some(([r, c]) => r * C0 + c === x)) return { ...base, own: 'clue' };
+    if (!unaryCells(p, i, M).some(([r, c]) => r * C0 + c === x)) return { ...base, ...ownClash(p, i, x, M) };
     for (const depth of [1, 2]) {
       const tr = tryCase(p, placed, known, M, { i, x }, depth, live);
       if (tr.cost < 1000 && (tr.dead || tr.branch)) return { ...base, trial: withPre(tr) };
@@ -1035,7 +1053,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const via = viaOthers(i, x);
       if (via) return { cell: rc(x), ...via, cost: 2 };
       if (!cellAt(p, ...rc(x)).occ) return { cell: rc(x), own: 'occ', cost: 0 };
-      if (!unaryCells(p, i, M).some(([r, c]) => r * C + c === x)) return { cell: rc(x), own: 'clue', cost: 0 };
+      if (!unaryCells(p, i, M).some(([r, c]) => r * C + c === x)) return { cell: rc(x), ...ownClash(p, i, x, M), cost: 0 };
       if (someoneReady) return { cell: rc(x), trial: null, cost: 1000 };
       const tr = tryCase(p, placed, known, M, { i, x }, 1, live);
       return { cell: rc(x), trial: withPre(tr), cost: tr.dead || tr.branch ? 2 + tr.cost : 1000 };

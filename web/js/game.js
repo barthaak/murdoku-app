@@ -3,6 +3,7 @@ import { buildBoard, clueHtml, esc, seatIcons, pieceHtml } from './board.js';
 import { checkPlacement, murdererOf, cellAt } from './solver.js';
 import { analyseAsync, hintAsync } from './analysis.js';
 import { labelCell } from './model.js';
+import { fromPage } from './explain.js';
 import { loadProgress, saveProgress, clearProgress, isStale, layoutSig, hasStarted, loadUndo, saveUndo, clearUndo } from './storage.js';
 import { t, getLang } from './i18n.js';
 import { OBJECT_NL } from './art.js';
@@ -771,6 +772,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   addEventListener('resize', placeHintBox);
   // "X can't be on that square: then the rule '...' can no longer hold" (a rule of the puzzle, or of its chapter)
   const ruleWhy = (who, at, r) => (r.text ? t('hRuleClash', who, at, clueHtml(r.text)) : t('hChapterClash', who, at, esc(r.chapter)));
+  // not there by what is said about this person themself: their own clue, or a sentence of the page about them
+  const ownWhy = (who, at, i, w) => (w.ci != null ? t('hNotHereRef', who, at, partRef(i, w.ci)) : t('hNotHereClue', who, at));
+  const mustClue = (j) => ((p.suspects[j].constraints || []).some((k) => !k._rule && fromPage(p, j, k)) ? 'hMustClueRule' : 'hMustClue');
   function closeHint() {
     clearMarks();
     hintEl.hidden = true;
@@ -853,7 +857,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     if (card) { card.classList.add('hinted'); showCard(card); }
     if (h.kind === 'mistake') {
       mark([h.cell], 'bad');
-      const how = h.rule ? t('hHowRule') : h.own === 'clue' ? t('hHowClue', who)
+      const how = h.rule || h.page ? t('hHowRule') : h.own === 'clue' ? t('hHowClue', who)
         : h.via ? t('hHowOthers') : h.steps ? t('hHowPlaced') : t('hHowTry');
       return `<p>${t('hPlacedWrong2', who, sq(h.cell), how)}</p>`;
     }
@@ -916,7 +920,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
           else if (h.via) body = viaText(who, at, h, i);
           else if (h.steps) body = `<p>${t('hNotHere', who, at)} ${h.steps.map((st) => stepText({ ...st, cells: [h.cell], one: true }, i)).join(' ')}</p>`;
           else if (h.trial) body = `<p>${t('hNotHereTry', who, at)}</p><ul class="story"><li>${story(h.trial)}</li></ul>`;
-          else if (h.own === 'clue') body = `<p>${t('hNotHereClue', who, at)}</p>`;
+          else if (h.own === 'clue') body = `<p>${ownWhy(who, at, i, h)}</p>`;
           else body = `<p>${t('hintWrongDeep', who)}</p>`;
           mark([h.cell], 'bad');
         }
@@ -946,10 +950,18 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (L === 1) body = `<p>${t('hLookNotes', who)}</p>`;
       else if (L === 2) {
         // why each wrongly noted square is ruled out (from the clues and the placed people, never from the notes)
-        const items = h.wrong.map((w) => {
-          const at = sq(w.cell);
+        // (squares that fall to the same part of the clue or the same rule go together)
+        const sameWhy = (w) => (w.rule ? `r${JSON.stringify(w.rule)}` : w.own === 'clue' ? `c${w.ci}` : null);
+        const groups = [];
+        for (const w of h.wrong) {
+          const k = sameWhy(w);
+          const g = k && groups.find((x) => x.k === k);
+          if (g) g.cells.push(w.cell); else groups.push({ k, w, cells: [w.cell] });
+        }
+        const items = groups.map(({ w, cells }) => {
+          const at = joinWith(cells.map(sq), 'or');
           if (w.rule) return ruleWhy(who, at, w.rule);
-          if (w.own) return w.own === 'occ' ? t('hNotHereOcc', who, at) : t('hNotHereClue', who, at);
+          if (w.own) return w.own === 'occ' ? t('hNotHereOcc', who, at) : ownWhy(who, at, i, w);
           if (w.via) return viaText(who, at, w, i);
           if (w.steps) return `${t('hNotHere', who, at)} ${w.steps.map((st) => stepText({ ...st, cells: [w.cell], one: true }, i)).join(' ')}`;
           return `${t('hNotHereTry', who, at)}<ul class="story"><li>${story(w.trial)}</li></ul>`;
@@ -1188,7 +1200,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const head = tr.hyp.key ? supposeText(tr.hyp.key, tr.hyp.value) : t('hSuppose', nameOf(tr.hyp.i), sq(tr.hyp.cell));
     // people the story takes as standing fixed while the player hasn't placed them: why they stand there, first
     const pre = (tr.pre || []).map((v) => (v.steps.length ? t('hMustWhy', nameOf(v.j), sq(v.cell), reasons(v.steps, v.j))
-      : t(v.from === 'earlier' ? 'hMustEarlier' : 'hMustClue', nameOf(v.j), sq(v.cell))));
+      : t(v.from === 'earlier' ? 'hMustEarlier' : mustClue(v.j), nameOf(v.j), sq(v.cell))));
     const first = pre.length ? `${t('hKnowFirst')}<ul>${pre.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
     return `${first}${head}<ul>${lines.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   }
@@ -1223,7 +1235,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       return t('hBoardRole', roleOf(d.role), texts.map((x) => t('hQuote', clueHtml(x))).join(''));
     }
     if (d.why === 'victim') return t('hBoardVictim', nameOf(d.j));
-    if (d.k?._rule) return t('hBoardRule', quote(d.k));
+    if (d.k && fromPage(p, d.j, d.k)) return t('hBoardRule', quote(d.k));
     const q = d.k?.text ? quote(d.k) : p.suspects[d.j].clue ? t('hQuote', clueHtml(p.suspects[d.j].clue)) : '';
     return t('hBoardClue', nameOf(d.j), q);
   }
@@ -1237,7 +1249,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   function partRef(owner, ci) {
     const s = p.suspects[owner];
     const k = ci != null ? s.constraints?.[ci] : null;
-    if (k?._rule) {
+    if (fromPage(p, owner, k)) {
       const txt = k.text || p.note || '';
       return t('hRulePart', txt ? t('hQuote', clueHtml(txt)) : '');
     }
@@ -1377,7 +1389,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const others = h.via.map((v) => v.j);
     const rest = h.steps.filter((st) => st.tech !== 'block');
     const items = h.via.map((v) => {
-      const head = t(v.marks ? (v.steps.length ? 'hMustMarksAnd' : 'hMustMarks') : v.steps.length ? 'hMust' : 'hMustClue', nameOf(v.j), sq(v.cell));
+      const head = t(v.marks ? (v.steps.length ? 'hMustMarksAnd' : 'hMustMarks') : v.steps.length ? 'hMust' : mustClue(v.j), nameOf(v.j), sq(v.cell));
       const why = v.steps.map((st) => `<li>${stepText(st, v.j)}</li>`).join('');
       return `<li>${head}${why ? `<ul>${why}</ul>` : ''}</li>`;
     });

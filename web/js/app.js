@@ -133,7 +133,7 @@ function showHome() {
             <button class="linkbtn newp">${t('newEmpty')}</button>
           </div></details>
       </div>
-      <p class="muted">${list.length} ${t('puzzles')} · ${solvedCount} ${t('solved')}</p>
+      <p class="muted">${list.length} ${t(list.length === 1 ? 'puzzle1' : 'puzzles')} · ${solvedCount} ${t('solved')}</p>
     </section>
     <section class="h-list"></section>
   </div>`);
@@ -355,7 +355,7 @@ function showHome() {
     for (const raw of recent) { const c = card(raw, { inRecent: true }); grid.appendChild(c); c.draw(); }
     recentIds = new Set(recent.map((x) => x.id));
     listEl.appendChild(grid);
-  } else listEl.appendChild(h(`<p class="h-empty muted">${t('recentNone')}</p>`));
+  } else listEl.appendChild(h(`<p class="h-empty muted">${t(list.length ? 'recentNoneYet' : 'recentNone')}</p>`));
 
   // the rest in one folder per chapter (in the book's order), then mixed chapters, then puzzles without a chapter;
   // every chapter that is in use for scanning gets a folder, also an empty one, so puzzles can be moved into it
@@ -370,6 +370,13 @@ function showHome() {
   }
   const order = (k) => (k === '#mixed' ? 1e6 : k === '#none' ? 2e6 : chOf(k)?.number ?? 9e5);
   const openSet = new Set(JSON.parse(localStorage.getItem('murdoku.ui.folders') || '[]'));
+  // a first visit (nothing opened yet, no folder ever opened or closed): the first folder with puzzles is open, so
+  // the example puzzle (or the first chapter) is in sight instead of behind a closed folder
+  if (!recent.length && localStorage.getItem('murdoku.ui.folders') == null) {
+    const first = list.find(Boolean);
+    const ids = (first?.chapters || []).filter(Boolean);
+    if (first) openSet.add(ids.length === 1 ? ids[0] : ids.length > 1 ? '#mixed' : '#none');
+  }
   const saveOpen = () => localStorage.setItem('murdoku.ui.folders', JSON.stringify([...openSet]));
   const secHead = h(`<div class="h-sechead"><h2 class="h-sec">📚 ${t('chapterFolders')}</h2>
     <button class="btn small selbtn">☑ ${t('selectMode')}</button><button class="btn small newch">＋ ${t('newChapter')}</button></div>`);
@@ -607,6 +614,8 @@ function showScan() {
   // Resolves to the chosen ids, null (let the AI decide) or undefined (cancelled).
   const askChapter = async (okLabel) => {
     const valid = (ids) => (ids || []).filter((id) => chapterList().some((c) => c.id === id));
+    // no chapters at all (no puzzle repo, none made yet): nothing to choose from, Claude reads the page as it is
+    if (!chapterList().some((c) => !c.off)) return null;
     const answer = await pickChapters({
       title: t('scanChapterQ'), sub: t('scanChapterSub'), selected: valid(settings.lastScanChapters),
       okLabel, autoLabel: t('scanAuto'),
@@ -738,8 +747,8 @@ async function appScan(images, chosen, rechoose) {
   const pics = files.filter((f) => f.dataUrl);
   const m = modal(`<div class="modal-head"><h3>🆓 ${t('freeScanTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body free-scan">
-      <p class="free-chapter">📁 ${t('freeChapter')}: <b>${esc(chosen ? chosen.map((id) => chapterLabel(all.find((c) => c.id === id))).join(' + ') : t('freeChapterAuto'))}</b>
-        <button type="button" class="linkbtn rechoose">${t('freeChapterChange')}</button></p>
+      ${all.some((c) => !c.off) ? `<p class="free-chapter">📁 ${t('freeChapter')}: <b>${esc(chosen ? chosen.map((id) => chapterLabel(all.find((c) => c.id === id))).join(' + ') : t('freeChapterAuto'))}</b>
+        <button type="button" class="linkbtn rechoose">${t('freeChapterChange')}</button></p>` : '' /* (no chapters: nothing to choose) */}
       <ol class="steps">
         <li><b>${t('freeStep1')}</b>
           <div class="thumbs free-imgs">${pics.map((f) => `<img src="${f.dataUrl}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('')}<span class="free-doc" title="${INSTRUCTION_FILE}">📄</span></div>
@@ -759,7 +768,7 @@ async function appScan(images, chosen, rechoose) {
     </div>
     <div class="modal-foot spread"><button class="btn" data-close>${ic('back')} ${t('back')}</button></div>`, { wide: true, sticky: true });
   const q = (sel) => m.el.querySelector(sel);
-  q('.rechoose').addEventListener('click', () => { m.close(); rechoose(); });
+  q('.rechoose')?.addEventListener('click', () => { m.close(); rechoose(); });
   q('.copy').addEventListener('click', async () => toast(await copyText(prompt) ? `📋 ${t('freeCopied')}` : t('freeCopyFailed')));
   q('.dl').addEventListener('click', () => {
     pics.forEach((f, i) => setTimeout(() => {

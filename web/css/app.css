@@ -303,6 +303,7 @@ body.dark .dots i { background: #aaa; }
 .culprit { display: flex; align-items: center; gap: 1rem; justify-content: center; font-size: 1.1em; }
 .avatar.big { width: 96px; height: 96px; border-radius: 10px; border: 3px solid #222; object-fit: cover; display: grid; place-items: center; font-size: 3em; color: #fff; }
 .settings-form { display: grid; gap: .8rem; }
+.settings-form hr { justify-self: stretch; width: 100%; border: 0; border-top: 1px solid currentColor; opacity: .15; margin: .2rem 0; } /* (a bare hr in a grid shrinks to a dot) */
 .settings-form label.row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .settings-form input[type=password] { width: 100%; margin-top: .3rem; }
 .toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translate(-50%, 150%); background: var(--blue); color: #fff; padding: .7rem 1rem; border-radius: 10px; border: 2px solid #1b3f7a; box-shadow: 0 4px 0 #1b3f7a; display: flex; gap: .8rem; align-items: center; z-index: 200; max-width: min(560px, 92vw); transition: transform .25s; font-weight: 600; font-size: .9em; }

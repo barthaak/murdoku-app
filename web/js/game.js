@@ -991,6 +991,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       } else if (L === 2) {
         lookAt();
         body = `<p>${keyStep ? nudge(keyStep, i) : t('hAlready', who)}</p>`;
+        if (keyStep?.tech === 'demand') mark(keyStep.spots);
         if (keyStep && (keyStep.tech === 'rowNeed' || keyStep.tech === 'colNeed')) {
           const line = [];
           for (let x = 0; x < (keyStep.tech === 'rowNeed' ? p.cols : p.rows); x++) line.push(keyStep.tech === 'rowNeed' ? [keyStep.line, x] : [x, keyStep.line]);
@@ -1112,6 +1113,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const b = tr.dead.otherCell;
       const two = [nameOf(tr.dead.other), nameOf(tr.dead.j)];
       lines.push(`<b>${a[0] === b[0] && a[1] === b[1] ? t('hCollideSq', ...two, sq(a)) : t('hCollideLine', ...two, a[0] === b[0] ? t('rowWord', a[0] + 1) : t('colWord', a[1] + 1))}</b>`);
+    } else if (tr.dead?.demand) {
+      // something the page demands ("someone beside every type of object") that nobody can do any more
+      const parts = [];
+      for (const x of tr.dead.per) for (const r of reasons(x.steps, x.j).split('; ')) if (r && !parts.includes(r)) parts.push(r);
+      const d = tr.dead.demand;
+      lines.push(`<b>${t('hDemandDead', demandWhat(d), d.min, demandQuote(d), names(tr.dead.per.map((x) => x.j)), tr.dead.per.length > 1, parts.join('; '))}</b>`);
     } else if (tr.dead?.line) {
       // a row (column) that needs someone, while nobody can stand there any more
       const { axis, line } = tr.dead.line;
@@ -1132,6 +1139,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const sub = `<ul>${tr.branch.cases.map((c) => `<li>${story(c)}</li>`).join('')}</ul>`;
       // one short line per case (where it ends), the full reasoning folded away behind it
       const outcome = (c) => (c.dead?.board ? t('hOutBoard') : c.dead?.selfClash ? t('hOutSelf', nameOf(c.dead.j)) : c.dead?.other !== undefined ? t('hOutCollide', nameOf(c.dead.other), nameOf(c.dead.j))
+        : c.dead?.demand ? t('hOutDemand', demandWhat(c.dead.demand), c.dead.demand.min)
         : c.dead?.line ? t('hOutLine', t(c.dead.line.axis ? 'colWord' : 'rowWord', c.dead.line.line + 1))
         : c.dead ? t('hOutDead', nameOf(c.dead.j))
         : c.branch?.key ? t('hOutFact') : c.branch ? t('hOutSplit', nameOf(c.branch.j)) : t('hTooDeep'));
@@ -1268,6 +1276,38 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     for (const l of sortLines(ls)) { const g = by.find((x) => x.who === l.by); if (g) g.ls.push(l); else by.push({ who: l.by, ls: [l] }); }
     return by.map((g, k) => t(k ? 'hTakenBy2' : 'hTakenBy', joinWith(g.ls.map(lineWord), 'and'), nameOf(g.who), g.ls.length > 1)).join(` ${t('and')} `);
   }
+  // a demand of the page ("next to every type of object at least one person"): what someone has to do, in words
+  function demandWhat(d) {
+    if (d.role) return t('dRole', roleOf(d.role));
+    const k = d.test;
+    if (k.type === 'in') return t('dIn', regName(k.region));
+    if (k.type === 'any' && k.of?.length && k.of.every((x) => x.type === 'in')) return t('dIn', joinWith(k.of.map((x) => regName(x.region)), 'or'));
+    if ((k.type === 'beside' || k.type === 'on') && k.what && !k.n) {
+      return t(k.type === 'on' ? 'dOn' : 'dBeside', esc(getLang() === 'nl' ? OBJECT_NL[k.what] || k.what : k.what));
+    }
+    return t('dThat');
+  }
+  const demandQuote = (d) => (d.rule?.text ? t('hQuote', clueHtml(d.rule.text)) : '');
+  // "someone has to stand beside a pot, and only Alden still can: column 12 is taken by ..., and Berthild can't ..."
+  function demandWhy(st, j) {
+    const need = t('rDemand', demandWhat(st), st.min, demandQuote(st));
+    if (!st.must) return `${need}, ${st.who.length <= 3 ? t('rDemandFew', names(st.who), st.who.length > 1) : t('rDemandThen', nameOf(j), st.min)}`;
+    const why = st.taken.length && st.taken.length <= 4 ? [takenText(st.taken)] : [];
+    // the people who could have done it, together when the reason is the same
+    const groups = new Map();
+    for (const a of st.asides || []) {
+      if (a.j === j) continue; // (their own squares are what this is about)
+      // (one person's clue that rules out several others, "above every knight": said once)
+      const one = a.steps.length === 1 && a.steps[0].tech === 'pair' && a.steps[0].owner !== a.j;
+      const w = one ? t('rClueBy', nameOf(a.steps[0].owner)) : reasons(a.steps, a.j);
+      if (!groups.has(w)) groups.set(w, { js: [], cells: [] });
+      const g = groups.get(w);
+      if (!g.js.includes(a.j)) g.js.push(a.j);
+      if (!g.cells.some(([r, c]) => r === a.cell[0] && c === a.cell[1])) g.cells.push(a.cell);
+    }
+    for (const [w, g] of groups) why.push(t('hAsideNow', names(g.js), g.cells.length <= 3 ? joinWith(g.cells.map(sq), 'or') : t('dThere'), w, g.js.length > 1));
+    return `${need}, ${t('rDemandOnly', names(st.who), st.who.length > 1)}${why.length ? ` (${why.join('; ')})` : ''}`;
+  }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   function supportWhy(st, j) {
     const ref = partRef(st.owner, st.ci);
@@ -1293,6 +1333,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         case 'names': r = t('rNames', nameOf(st.owner === j ? st.other : st.owner)); break;
         case 'clash': r = t('rClash', nameOf(st.owner)); break;
         case 'support': case 'needed': r = supportWhy(st, j) + asidesText(st); break;
+        case 'demand': r = demandWhy(st, j); break;
         case 'role': r = st.holders.length ? t('rRoleTaken', names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1) : t('rRoleNone', roleOf(st.role)); break;
         case 'onlyOne': r = t('rOnly', nameOf(st.owner)); break;
         case 'alone': r = st.sure === false ? t('rAloneArea', nameOf(st.owner), regName(st.reg)) + asidesText(st) : t('rAloneIn', nameOf(st.owner), regName(st.reg)); break;
@@ -1318,6 +1359,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       case 'clash': return key.owner === i ? t('hLookClash', who, names(key.others)) : t('hLookOther', nameOf(key.owner), who);
       case 'role': return t('hLookRole', roleOf(key.role), who);
       case 'support': case 'needed': return t('hLookSupport', partRef(key.owner, key.ci));
+      case 'demand': return t('hLookDemand', demandWhat(key), key.min, demandQuote(key));
       case 'names': return t('hLookNames', who, nameOf(key.owner === i ? key.other : key.owner));
       case 'onlyOne': return t('hLookOnly', nameOf(key.owner), who);
       case 'alone': return t('hLookAlone', nameOf(key.owner), who);
@@ -1385,6 +1427,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         case 'onlyOne': return t('hOnly1', nameOf(st.owner), q(st.owner), who);
         case 'pair': return (st.owner === i ? t('hPair1', who, q(i), nameOf(st.other)) : t('hPairOther1', nameOf(st.owner), q(st.owner))) + needText(st.need);
         case 'clash': return t('hClash1', nameOf(st.owner), q(st.owner), names(st.others));
+        case 'demand': return `${demandWhy(st, i)}.`;
         case 'support': case 'needed': return `${supportWhy(st, i)}${asidesText(st)}.`;
         case 'role': return `${t(st.holders.length ? 'rRoleTaken' : 'rRoleNone', ...(st.holders.length ? [names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1] : [roleOf(st.role)]))}.`;
         default: break;
@@ -1394,6 +1437,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       case 'block': return st.lines ? `${cap(takenText(st.lines))}.` : t('hBlock', names(st.js));
       case 'pair': return st.owner === i ? t('hPair', who, nameOf(st.other), m) : t('hPairOther', nameOf(st.owner), who, m);
       case 'clash': return t('hClash', names(st.others), nameOf(st.owner), who, m);
+      case 'demand': return st.must ? `${cap(demandWhy(st, i))}.` : t('hSupport', who, m, demandWhy(st, i));
       case 'support': case 'needed': return t('hSupport', who, m, supportWhy(st, i) + asidesText(st));
       case 'role': return st.holders.length ? t('hRoleTaken', names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1, who, m) : t('hRoleNone', roleOf(st.role), who, m);
       case 'names': return t('hNames', who, nameOf(st.owner === i ? st.other : st.owner), m);

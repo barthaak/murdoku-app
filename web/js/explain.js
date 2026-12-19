@@ -214,7 +214,8 @@ function propagate(p, placed, start, M, live = []) {
         if (i === j) continue;
         for (const x of prev[i]) {
           const [r, c] = rc(x);
-          if (r === f[0] || c === f[1]) drop(i, x, { tech: 'block', j });
+          // (which line: "column 3 is taken by Damien" says more than "the row or column of Damien")
+          if (r === f[0] || c === f[1]) drop(i, x, { tech: 'block', j, axis: c === f[1] ? 1 : 0, line: c === f[1] ? f[1] : f[0] });
         }
       }
     });
@@ -1346,6 +1347,10 @@ function summarize(list, rc, whyAll = null) {
     const g = groups.get(key);
     g.cells.push(rc(w.cell));
     if (w.holders) for (const j of w.holders) if (!g.holders.includes(j)) g.holders.push(j);
+    if (w.tech === 'block' && w.line != null) {
+      g.lines = g.lines || [];
+      if (!g.lines.some((l) => l.axis === w.axis && l.line === w.line)) g.lines.push({ axis: w.axis, line: w.line, by: w.j });
+    }
     // why the other people who could have helped can't any more (one level deep)
     if (w.lost?.length && whyAll) {
       g.asides = g.asides || [];
@@ -1362,7 +1367,10 @@ function summarize(list, rc, whyAll = null) {
   // merge the 'block' reasons into one
   const blocks = out.filter((g) => g.tech === 'block');
   const rest = out.filter((g) => g.tech !== 'block');
-  if (blocks.length) rest.unshift({ tech: 'block', js: blocks.map((b) => b.j), cells: blocks.flatMap((b) => b.cells), round: Math.min(...blocks.map((b) => b.round)) });
+  if (blocks.length) {
+    const lines = blocks.every((b) => b.lines?.length) ? blocks.flatMap((b) => b.lines) : null;
+    rest.unshift({ tech: 'block', js: blocks.map((b) => b.j), ...(lines ? { lines } : {}), cells: blocks.flatMap((b) => b.cells), round: Math.min(...blocks.map((b) => b.round)) });
+  }
   return rest.sort((a, b) => a.round - b.round);
 }
 

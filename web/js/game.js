@@ -1124,13 +1124,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const why = reasons(tr.dead.steps, tr.dead.j);
       const fit = tr.dead.fit;
       if (fit) {
-        const lw = (l) => `${t(l.axis ? 'colWord' : 'rowWord', l.line + 1)}`;
-        const ls = [...fit.lines].sort((x, y) => y.axis - x.axis || x.line - y.line); // (columns first, then rows)
-        // per person who takes them: "column 3 and row 8 are taken by Damien and column 4 by Irene"
-        const by = [];
-        for (const l of ls) { const g = by.find((x) => x.who === l.by); if (g) g.ls.push(l); else by.push({ who: l.by, ls: [l] }); }
-        const taken = by.map((g, k) => t(k ? 'hTakenBy2' : 'hTakenBy', joinWith(g.ls.map(lw), 'and'), nameOf(g.who), g.ls.length > 1)).join(` ${t('and')} `);
-        lines.push(`<b>${t('hFitBlocked', nameOf(tr.dead.j), nameOf(fit.owner), nameOf(fit.about), joinWith(ls.map(lw), 'or'), taken)}</b>`);
+        const ls = sortLines(fit.lines);
+        lines.push(`<b>${t('hFitBlocked', nameOf(tr.dead.j), nameOf(fit.owner), nameOf(fit.about), joinWith(ls.map(lineWord), 'or'), takenText(ls))}</b>`);
       } else lines.push(`<b>${each ? t('hNowhereEach', nameOf(tr.dead.j), each) : had ? t('hNowhere', nameOf(tr.dead.j), had, why) : t('hNowhere2', nameOf(tr.dead.j), why)}</b>`);
     } else if (tr.branch) {
       const sub = `<ul>${tr.branch.cases.map((c) => `<li>${story(c)}</li>`).join('')}</ul>`;
@@ -1264,6 +1259,15 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     return ` (${[...groups.values()].map((g) => t('hAside', names(g.js), sq(g.cell), g.why, g.js.length > 1)).join('; ')})`;
   }
+  // "column 3 and row 8 are taken by Damien and column 4 by Irene": the lines, per person who takes them
+  const lineWord = (l) => t(l.axis ? 'colWord' : 'rowWord', l.line + 1);
+  const sortLines = (ls) => [...ls].sort((x, y) => y.axis - x.axis || x.line - y.line); // (columns first, then rows)
+  function takenText(ls) {
+    const by = [];
+    for (const l of sortLines(ls)) { const g = by.find((x) => x.who === l.by); if (g) g.ls.push(l); else by.push({ who: l.by, ls: [l] }); }
+    return by.map((g, k) => t(k ? 'hTakenBy2' : 'hTakenBy', joinWith(g.ls.map(lineWord), 'and'), nameOf(g.who), g.ls.length > 1)).join(` ${t('and')} `);
+  }
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   function supportWhy(st, j) {
     const ref = partRef(st.owner, st.ci);
     if (st.tech === 'needed') return t('rNeeded', nameOf(j), ref);
@@ -1283,7 +1287,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     for (const st of steps) {
       let r = '';
       switch (st.tech) {
-        case 'block': r = t('rBlock', names(st.js)); break;
+        case 'block': r = st.lines ? takenText(st.lines) : t('rBlock', names(st.js)); break;
         case 'pair': r = t('rClue', nameOf(st.owner === j ? st.other : j), nameOf(st.owner)); break;
         case 'names': r = t('rNames', nameOf(st.owner === j ? st.other : st.owner)); break;
         case 'clash': r = t('rClash', nameOf(st.owner)); break;
@@ -1372,7 +1376,11 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     if (st.one) {
       const q = (j) => (p.suspects[j].clue ? t('hQuote', clueHtml(p.suspects[j].clue)) : '');
       switch (st.tech) {
-        case 'block': return t('hBlock1', names(st.js));
+        case 'block': {
+          // the line that takes this one square
+          const l = st.lines?.find((x) => st.cells.some((c) => c[x.axis] === x.line));
+          return l ? `${takenText([l])}.` : t('hBlock1', names(st.js)); // (after "can't be on 4,5:", so lower case)
+        }
         case 'onlyOne': return t('hOnly1', nameOf(st.owner), q(st.owner), who);
         case 'pair': return (st.owner === i ? t('hPair1', who, q(i), nameOf(st.other)) : t('hPairOther1', nameOf(st.owner), q(st.owner))) + needText(st.need);
         case 'clash': return t('hClash1', nameOf(st.owner), q(st.owner), names(st.others));
@@ -1382,7 +1390,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       }
     }
     switch (st.tech) {
-      case 'block': return t('hBlock', names(st.js));
+      case 'block': return st.lines ? `${cap(takenText(st.lines))}.` : t('hBlock', names(st.js));
       case 'pair': return st.owner === i ? t('hPair', who, nameOf(st.other), m) : t('hPairOther', nameOf(st.owner), who, m);
       case 'clash': return t('hClash', names(st.others), nameOf(st.owner), who, m);
       case 'support': case 'needed': return t('hSupport', who, m, supportWhy(st, i) + asidesText(st));

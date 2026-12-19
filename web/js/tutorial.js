@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { modal } from './ui.js';
+import { modal, ic } from './ui.js';
 import { esc } from './board.js';
 
 export function showTutorial() {
@@ -9,7 +9,7 @@ export function showTutorial() {
   const box = m.el.querySelector('.tut');
   const draw = () => {
     const [icon, title, text] = pages[i];
-    box.innerHTML = `<div class="modal-head"><span class="count">${String(i + 1).padStart(2, '0')} / ${String(pages.length).padStart(2, '0')}</span><button class="x">✕</button></div>
+    box.innerHTML = `<div class="modal-head"><span class="count">${String(i + 1).padStart(2, '0')} / ${String(pages.length).padStart(2, '0')}</span><button class="x">${ic('close')}</button></div>
       <div class="modal-body center"><div class="tut-icon">${icon}</div><h3>${esc(title)}</h3><p>${esc(text)}</p></div>
       <div class="modal-foot spread"><button class="link skip">${t('skip')}</button>
         <div class="dots">${pages.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>

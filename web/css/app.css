@@ -57,6 +57,11 @@ button { cursor: pointer; }
 .btn.ghost { background: transparent; box-shadow: none; }
 .btn.dim { opacity: .55; }
 .btn:disabled { opacity: .45; cursor: default; }
+/* line icons (ui.js ic): 1em, centred on the text, the same on every platform */
+.ic { width: 1.1em; height: 1.1em; flex: none; display: inline-block; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.iconbtn .ic, .x .ic, .toast button .ic { display: block; margin: auto; }
+.ic.thick { stroke-width: 3.2; }
+.x { display: inline-grid; place-items: center; padding: 0; color: var(--ink); }
 .iconbtn { border: 2px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; width: 2.2em; height: 2.2em; display: inline-grid; place-items: center; box-shadow: var(--shadow); padding: 0; }
 .link { background: none; border: 0; color: var(--muted); text-decoration: underline; }
 .chk { display: flex; gap: .5em; align-items: flex-start; }
@@ -861,3 +866,5 @@ body.dark .tedit { background: #ffffff14; }
    (Safari only knows the -webkit- name); typing in a field keeps working */
 .game { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .game input, .game textarea, .game [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* (undo/redo got a big font size for the old text arrows; the line icons need less) */
+.g-tools .undoredo .ti .ic { width: .9em; height: .9em; }

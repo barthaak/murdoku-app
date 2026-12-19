@@ -6,7 +6,7 @@ import { labelCell } from './model.js';
 import { loadProgress, saveProgress, clearProgress, isStale, layoutSig, hasStarted, loadUndo, saveUndo, clearUndo } from './storage.js';
 import { t, getLang } from './i18n.js';
 import { OBJECT_NL } from './art.js';
-import { modal, message, toast, avatarHtml, formatTime, h } from './ui.js';
+import { modal, message, toast, avatarHtml, formatTime, h, ic } from './ui.js';
 import { showTutorial } from './tutorial.js';
 import { pullToSync } from './pull.js';
 import { chapterLabel } from './chapters.js';
@@ -79,7 +79,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   root.innerHTML = '';
   const el = h(`<div class="game">
     <header class="g-head">
-      <button class="iconbtn back" title="${t('back')}">←</button>
+      <button class="iconbtn back" title="${t('back')}">${ic('back')}</button>
       <div class="logo">MUR<span class="o">D</span>OKU <small>${t('appSub')}</small></div>
       <div class="g-title"><span class="g-tt"><span>${esc(p.title || '')} (${p.rows}×${p.cols})</span>
         <button class="g-chap" title="${esc(chapNames || t('moveTo'))}">📁 ${esc(chapShort)}</button></span><span class="timer"></span></div>
@@ -94,11 +94,11 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     </main>
     <aside class="g-tools">
       <div class="panel-title small">${t('tools')}</div>
-      <button class="tool xtool" title="${t('xTool')} (x)"><span class="ti bigx">✕</span><span class="tl">${t('xTool')}</span></button>
+      <button class="tool xtool" title="${t('xTool')} (x)"><span class="ti bigx">${ic('close', 'thick')}</span><span class="tl">${t('xTool')}</span></button>
       <button class="tool eraser" title="${t('holdClear')}"><span class="ti">🧽</span><span class="tl">${t('erase')}<small>${t('holdShort')}</small></span><i class="fill"></i></button>
       <div class="undoredo">
-        <button class="tool undo" title="${t('undo')} (Ctrl+Z)" aria-label="${t('undo')}"><span class="ti">↶</span><span class="tl">${t('undo')}</span></button>
-        <button class="tool redo" title="${t('redo')} (Ctrl+Y)" aria-label="${t('redo')}"><span class="ti">↷</span><span class="tl">${t('redo')}</span></button>
+        <button class="tool undo" title="${t('undo')} (Ctrl+Z)" aria-label="${t('undo')}"><span class="ti">${ic('undo')}</span><span class="tl">${t('undo')}</span></button>
+        <button class="tool redo" title="${t('redo')} (Ctrl+Y)" aria-label="${t('redo')}"><span class="ti">${ic('redo')}</span><span class="tl">${t('redo')}</span></button>
       </div>
       <div class="spacer"></div>
       <button class="tool hint"><span class="ti">💡</span><span class="tl">${t('hint')}</span></button>
@@ -107,7 +107,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       <div class="g-extra">
         <button class="tool howto"><span class="ti">📖</span><span class="tl">${t('howToPlay')}</span></button>
         <button class="tool edit" title="${t('edit')}"><span class="ti">✏️</span><span class="tl">${t('edit')}</span></button>
-        <button class="tool reset" title="${t('resetPuzzle')}"><span class="ti">↺</span><span class="tl">${t('resetPuzzle')}</span></button>
+        <button class="tool reset" title="${t('resetPuzzle')}"><span class="ti">${ic('reset')}</span><span class="tl">${t('resetPuzzle')}</span></button>
       </div>
       <button class="tool more" title="${t('moreActions')}" aria-label="${t('moreActions')}"><span class="ti">⋯</span><span class="tl">${t('moreActions')}</span></button>
     </aside>
@@ -648,7 +648,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // ---------- naming unknown areas ----------
   function chooseName(reg, anchor) {
     const used = Object.entries(prog.names).filter(([id]) => id !== reg.id).map(([, v]) => v);
-    const m = modal(`<div class="modal-head"><h3>${t('chooseName')}</h3><button class="x" data-close>✕</button></div>
+    const m = modal(`<div class="modal-head"><h3>${t('chooseName')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body namelist">${(p.unknownNames || []).map((nm) => `<button class="btn ${prog.names[reg.id] === nm ? 'primary' : ''} ${used.includes(nm) ? 'dim' : ''}" data-n="${esc(nm)}">${esc(nm)}</button>`).join('')}
       <button class="btn ghost" data-n="">${t('clearName')}</button></div>`);
     m.el.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => {
@@ -887,7 +887,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     let body = '';
     let foot = '';
     const seen = Math.max(prog.hint?.seen || 1, level);
-    const back = level > 1 ? `<button class="btn small hback" title="${t('hBack')}" aria-label="${t('hBack')}">‹</button>` : '';
+    const back = level > 1 ? `<button class="btn small hback" title="${t('hBack')}" aria-label="${t('hBack')}">${ic('chev')}</button>` : '';
     const toAnswer = !((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude'); // (the last step is the answer)
     if (level < top) foot = `${back}<button class="btn small primary hmore">${toAnswer && level === top - 1 ? t('hShowAnswer') : t('hMoreHelp')}</button>`;
     else if (h.kind === 'exclude') {
@@ -1036,7 +1036,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     // back / next / close in the head, which never scrolls away; only the text below scrolls
     paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="dots">${Array.from({ length: top }, (_, x) => `<i class="${x < level ? 'on' : ''}${x + 1 <= seen ? ' seen' : ''}" data-l="${x + 1}"></i>`).join('')}</span>
-      <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">✕</button></div>
+      <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div>
       <div class="g-hint-body">${body}</div>`);
     hintEl.querySelector('.hclose').addEventListener('click', closeHint);
     hintEl.querySelector('.hmore')?.addEventListener('click', () => hint(true));
@@ -1410,7 +1410,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
   }
   function hintMessage(text, busy = false) {
-    paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><button class="iconbtn hclose" title="${t('close')}">✕</button></div><div class="g-hint-body"><p>${busy ? '<span class="hspin"></span>' : ''}${esc(text)}</p></div>`);
+    paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div><div class="g-hint-body"><p>${busy ? '<span class="hspin"></span>' : ''}${esc(text)}</p></div>`);
     hintEl.querySelector('.hclose').addEventListener('click', closeHint);
   }
   let hintBusy = false;
@@ -1523,7 +1523,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // The solver found no (unique) solution, so the app cannot judge the answer: the scan is probably off.
   // Let the player declare the case solved, or open the editor to fix the puzzle.
   function askMarkSolved(a) {
-    const m = modal(`<div class="modal-head"><h3>🤔 ${t('cantCheckTitle')}</h3><button class="x" data-close>✕</button></div>
+    const m = modal(`<div class="modal-head"><h3>🤔 ${t('cantCheckTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body"><p>${esc(a.count === 0 ? t('cantCheckNone') : t('cantCheckMulti'))}</p><p class="muted">${esc(t('cantCheckSub'))}</p></div>
       <div class="modal-foot">${onEdit ? `<button class="btn fix">✏️ ${t('fixPuzzle')}</button>` : ''}${onAiCheck ? `<button class="btn ai">🤖 ${t('aiCheck')}</button>` : ''}<button class="btn primary mark">✔ ${t('markSolved')}</button></div>`);
     m.el.querySelector('.mark').addEventListener('click', () => { m.close(); prog.markedSolved = true; celebrate(); });
@@ -1538,7 +1538,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const mi = murdererOf(p, prog.placed);
     const murderer = p.suspects[mi];
     if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
-    modal(`<div class="modal-head"><h3>🏆 ${t('solvedTitle')}</h3><button class="x" data-close>✕</button></div>
+    modal(`<div class="modal-head"><h3>🏆 ${t('solvedTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body center">
         ${murderer ? `<div class="culprit">${avatarHtml(murderer, mi, 'big')}<div>${t('murdererIs')}<br><b>${esc(murderer.name)}</b></div></div>` : ''}
         <p>${t('time')}: ${formatTime(prog.elapsed)}</p></div>
@@ -1558,11 +1558,11 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   el.querySelector('.edit').addEventListener('click', onEdit);
   // phones: rules, edit and start over sit behind one ⋯ button, so the tool bar is a single row
   el.querySelector('.more').addEventListener('click', () => {
-    const m = modal(`<div class="modal-head"><h3>${esc(p.title || '')}</h3><button class="x" data-close>✕</button></div>
+    const m = modal(`<div class="modal-head"><h3>${esc(p.title || '')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body menu">
         <button class="btn mhow">📖 ${t('howToPlay')}</button>
         <button class="btn medit">✏️ ${t('edit')}</button>
-        <button class="btn mreset">↺ ${t('resetPuzzle')}</button></div>`);
+        <button class="btn mreset">${ic('reset')} ${t('resetPuzzle')}</button></div>`);
     m.el.querySelector('.mhow').addEventListener('click', () => { m.close(); showTutorial(); });
     m.el.querySelector('.medit').addEventListener('click', () => { m.close(); onEdit(); });
     m.el.querySelector('.mreset').addEventListener('click', () => { m.close(); resetPuzzle(); });
@@ -1649,7 +1649,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       <p>${esc(t('warnAdvice'))}</p></div>
       <div class="g-warn-actions">${onEdit ? `<button class="btn small wedit">✏️ ${t('warnEdit')}</button>` : ''}
       ${onAiCheck ? `<button class="btn small primary wai">🤖 ${t('aiCheck')}</button>` : ''}
-      <button class="iconbtn wclose" title="${t('close')}">✕</button></div>`;
+      <button class="iconbtn wclose" title="${t('close')}">${ic('close')}</button></div>`;
     warn.hidden = false;
     warn.querySelector('.wedit')?.addEventListener('click', onEdit);
     warn.querySelector('.wai')?.addEventListener('click', onAiCheck);

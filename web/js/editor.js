@@ -4,7 +4,7 @@ import { buildBoard, esc } from './board.js';
 import { checkAsync, cancelCheck } from './analysis.js';
 import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor } from './art.js';
 import { t, getLang } from './i18n.js';
-import { h, toast, downloadText, avatarHtml } from './ui.js';
+import { h, toast, downloadText, avatarHtml, ic } from './ui.js';
 import { loadScanImages } from './storage.js';
 import { cropPortrait, rotatePortrait } from './portrait-crop.js';
 import { applyChapters, chapterLabel } from './chapters.js';
@@ -26,12 +26,12 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
   root.innerHTML = '';
   const el = h(`<div class="editor">
     <header class="g-head e-head">
-      <button class="iconbtn back" title="${t('back')}">←</button>
+      <button class="iconbtn back" title="${t('back')}">${ic('back')}</button>
       <div class="e-headtitle"><small>${t('editPuzzle')}</small><b class="e-name"></b>
         <button class="e-chap" title="${t('moveTo')}"></button></div>
       <div class="e-actions">
-        <button class="iconbtn undo" title="${t('undo')} (Ctrl+Z)" disabled>↶</button>
-        <button class="iconbtn redo" title="${t('redo')} (Ctrl+Y)" disabled>↷</button>
+        <button class="iconbtn undo" title="${t('undo')} (Ctrl+Z)" disabled>${ic('undo')}</button>
+        <button class="iconbtn redo" title="${t('redo')} (Ctrl+Y)" disabled>${ic('redo')}</button>
         <button class="btn save primary">${t('save')}</button>
         <button class="btn play">▶ ${t('play')}</button>
       </div>
@@ -364,7 +364,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       const icon = (ty) => `<span class="oic">${objectIcon(ty, null, true)}</span>`;
       opts = `<div class="osel ${selObj ? 'on' : ''}">${selObj
         ? `<b>${icon(selObj.type)}${esc(objName(selObj.type))}</b><small>${t('objSelected', selObj.cells.length)}</small>
-           <button class="btn small odel">🗑 ${t('remove')}</button><button class="iconbtn ounsel" title="✕">✕</button>`
+           <button class="btn small odel">🗑 ${t('remove')}</button><button class="iconbtn ounsel" title="✕">${ic('close')}</button>`
         : `<small>${t('objNone')}</small>`}</div>
         <div class="chips">${types.map((ty) => `<button class="chip ochip ${brush.objType === ty ? 'on' : ''}" data-ty="${esc(ty)}">${icon(ty)}${esc(objName(ty))}</button>`).join('')}
           <select class="omore"><option value="">+ ${t('otherType')}</option>${OBJECT_TYPES.filter((ty) => !types.includes(ty)).map((ty) => [ty, objName(ty)]).sort((a, b) => a[1].localeCompare(b[1])).map(([ty, n]) => `<option value="${ty}">${esc(n)}</option>`).join('')}</select></div>

@@ -3,6 +3,19 @@ import { esc } from './board.js';
 import { avatarColor } from './art.js';
 import { t } from './i18n.js';
 
+// Small line icons for buttons. Text arrows and crosses (← → ✕ ↶ ↷ ↺) sit at a different height in every font
+// (Safari on iPad draws its own), so they never look centred; an SVG of 1em does, everywhere.
+const ICONS = {
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chev: '<path d="M15 6l-6 6 6 6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+};
+export const ic = (name, cls = '') => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
 export function h(html) {
   const tpl = document.createElement('template');
   tpl.innerHTML = html.trim();
@@ -25,7 +38,7 @@ export function modal(innerHtml, { onClose, wide = false, sticky = false } = {})
 }
 
 export function message(title, text, extraHtml = '') {
-  return modal(`<div class="modal-head"><h3>${esc(title)}</h3><button class="x" data-close>✕</button></div>
+  return modal(`<div class="modal-head"><h3>${esc(title)}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body"><p>${esc(text)}</p>${extraHtml}</div>
     <div class="modal-foot"><button class="btn primary" data-close>${t('close')}</button></div>`);
 }
@@ -34,7 +47,7 @@ let toastTimer = null;
 export function toast(text, ms = 3500) {
   let el = document.querySelector('.toast');
   if (!el) {
-    el = h('<div class="toast" role="status"><span></span><button aria-label="close">✕</button></div>');
+    el = h(`<div class="toast" role="status"><span></span><button aria-label="close">${ic('close')}</button></div>`);
     el.querySelector('button').addEventListener('click', () => el.classList.remove('show'));
     document.body.appendChild(el);
   }

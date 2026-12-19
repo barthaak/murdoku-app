@@ -5,7 +5,7 @@ import { mountEditor } from './editor.js';
 import { prepareImage, scanPuzzle, recheckPuzzle, imageFromDataUrl, testApiKey, scanChapter, maxScanCost, appScanFiles, appScanPrompt, checkAppAnswer, finishAppScan, repairText } from './scanner.js';
 import { allChapters, applyChapters, generalRules, setBookChapters, chapterLabel, newChapterId } from './chapters.js';
 import { t, setLang, getLang } from './i18n.js';
-import { modal, message, h, toast, formatTime } from './ui.js';
+import { modal, message, h, toast, formatTime, ic } from './ui.js';
 import { pullToSync } from './pull.js';
 import {
   loadSettings, saveSettings, loadUserPuzzles, saveUserPuzzle, deleteUserPuzzle, loadBuiltinPuzzles, loadBookChapters, newId,
@@ -193,7 +193,7 @@ function showHome() {
   let selecting = false;
   // the bar while selecting: the same actions as a card's ⋯ menu, for all selected puzzles at once, and ✕ to stop
   const selBar = h(`<div class="selbar" hidden>
-    <div class="selhead"><button class="btn small selx" title="${t('deselect')}" aria-label="${t('deselect')}">✕</button><span class="selcount"></span></div>
+    <div class="selhead"><button class="btn small selx" title="${t('deselect')}" aria-label="${t('deselect')}">${ic('close')}</button><span class="selcount"></span></div>
     <div class="selacts"><button class="btn small primary selmove">📁 ${t('moveSel')}</button>
       <button class="btn small selunrecent">🕘 ${t('unrecentSel')}</button>
       <button class="btn small seldel">🗑 ${t('delete')}</button></div></div>`);
@@ -268,7 +268,7 @@ function showHome() {
         <span class="tags"><span class="tag">${p.rows}×${p.cols}</span>
         ${solved ? `<span class="tag ok">✔ ${t('solved')}${prog.elapsed ? ` · ${formatTime(prog.elapsed)}` : ''}</span>` : busy ? `<span class="tag busy">${t('inProgress')}</span>` : ''}</span>
       </div>
-      <div class="pcard-actions"><button class="btn small primary play">${solved ? '↺' : '▶'} ${t('play')}</button>
+      <div class="pcard-actions"><button class="btn small primary play">${solved ? ic('reset') : '▶'} ${t('play')}</button>
         <button class="btn small edit" title="${t('edit')}" aria-label="${t('edit')}">✏️</button>
         <button class="btn small more" title="${t('moreActions')}" aria-label="${t('moreActions')}">⋯</button></div></div>`);
     c.draw = () => {
@@ -285,7 +285,7 @@ function showHome() {
     c.querySelector('.play').addEventListener('click', () => go(`#/play/${encodeURIComponent(raw.id)}`));
     c.querySelector('.edit').addEventListener('click', () => go(`#/edit/${encodeURIComponent(raw.id)}`));
     c.querySelector('.more').addEventListener('click', () => {
-      const m = modal(`<div class="modal-head"><h3>${esc(raw.title || raw.id)}</h3><button class="x" data-close>✕</button></div>
+      const m = modal(`<div class="modal-head"><h3>${esc(raw.title || raw.id)}</h3><button class="x" data-close>${ic('close')}</button></div>
         <div class="modal-body menu">
           ${inRecent ? `<button class="btn unrecent">🕘 ${t('removeFromRecent')}</button>` : ''}
           <button class="btn mv">📁 ${t('moveTo')}…</button>
@@ -513,7 +513,7 @@ async function aiCheck(id, cp, after) {
   for (const url of await loadScanImages(id)) {
     try { images.push(await imageFromDataUrl(url)); } catch { /* skip broken image */ }
   }
-  const m = modal(`<div class="modal-head"><h3>🤖 ${t('aiCheck')}</h3><button class="x" data-close>✕</button></div>
+  const m = modal(`<div class="modal-head"><h3>🤖 ${t('aiCheck')}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body"><p>${t('aiCheckText')}</p><div class="thumbs"></div>
       <label class="btn">🖼️ ${t('aiAddPhoto')}<input type="file" accept="image/*" multiple hidden class="upl"></label>
       <p class="muted nophoto">${t('aiCheckNoPhoto')}</p></div>
@@ -523,7 +523,7 @@ async function aiCheck(id, cp, after) {
   const draw = () => {
     thumbs.innerHTML = '';
     images.forEach((img) => {
-      const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">✕</button></div>`);
+      const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">${ic('close')}</button></div>`);
       tEl.querySelector('.rm').addEventListener('click', () => { images.splice(images.indexOf(img), 1); draw(); });
       thumbs.appendChild(tEl);
     });
@@ -570,7 +570,7 @@ function showScan() {
   const images = [];
   root.innerHTML = '';
   const el = h(`<div class="scan">
-    <header class="g-head"><button class="iconbtn back">←</button><div class="logo">MUR<span class="o">D</span>OKU <small>${t('appSub')}</small></div></header>
+    <header class="g-head"><button class="iconbtn back">${ic('back')}</button><div class="logo">MUR<span class="o">D</span>OKU <small>${t('appSub')}</small></div></header>
     <section class="scan-body">
       <h2>${t('scanTitle')}</h2>
       <p class="muted">${t('scanHint')}</p>
@@ -590,7 +590,7 @@ function showScan() {
       try {
         const img = await prepareImage(f);
         images.push(img);
-        const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">✕</button></div>`);
+        const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">${ic('close')}</button></div>`);
         tEl.querySelector('.rm').addEventListener('click', () => { images.splice(images.indexOf(img), 1); tEl.remove(); goBtn.disabled = !images.length; });
         thumbs.appendChild(tEl);
       } catch (e) {
@@ -619,7 +619,7 @@ function showScan() {
   };
   // the free route; its dialog can go back to the chapter choice
   const startFree = async () => {
-    const chosen = await askChapter(`${t('freeNext')} →`);
+    const chosen = await askChapter(`${t('freeNext')} ${ic('next')}`);
     if (chosen !== undefined) appScan(images, chosen, startFree);
   };
   goBtn.addEventListener('click', async () => {
@@ -682,13 +682,13 @@ function askScanMethod(images) {
   return new Promise((resolve) => {
     let result = null;
     const pick = settings.scanMethod === 'api' ? 'api' : 'app';
-    const m = modal(`<div class="modal-head"><h3>🔍 ${t('viaTitle')}</h3><button class="x" data-close>✕</button></div>
+    const m = modal(`<div class="modal-head"><h3>🔍 ${t('viaTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body via-pick">
         <label class="chk opt"><input type="radio" name="via" value="app" ${pick === 'app' ? 'checked' : ''}> <span><b>🆓 ${t('viaApp')}</b><small>${t('viaAppSub')}</small></span></label>
         <label class="chk opt"><input type="radio" name="via" value="api" ${pick === 'api' ? 'checked' : ''}> <span><b>⚡ ${t('viaApi')}</b><small>${t('viaApiSub', apiCostText(images))}</small></span></label>
         <label class="chk remember"><input type="checkbox" name="remember" checked> <span>${t('viaRemember')}</span></label>
       </div>
-      <div class="modal-foot"><button class="btn" data-close>${t('cancel')}</button><button class="btn primary ok">${t('freeNext')} →</button></div>`, { onClose: () => resolve(result) });
+      <div class="modal-foot"><button class="btn" data-close>${t('cancel')}</button><button class="btn primary ok">${t('freeNext')} ${ic('next')}</button></div>`, { onClose: () => resolve(result) });
     m.el.querySelector('.ok').addEventListener('click', () => {
       result = m.el.querySelector('input[name=via]:checked').value;
       if (m.el.querySelector('[name=remember]').checked) { settings.scanMethod = result; saveSettings(settings); }
@@ -736,7 +736,7 @@ async function appScan(images, chosen, rechoose) {
   const native = window.MurdokuNative?.share ? window.MurdokuNative : null;
   const canShare = !!native || !!navigator.canShare?.({ files: fileObjs });
   const pics = files.filter((f) => f.dataUrl);
-  const m = modal(`<div class="modal-head"><h3>🆓 ${t('freeScanTitle')}</h3><button class="x" data-close>✕</button></div>
+  const m = modal(`<div class="modal-head"><h3>🆓 ${t('freeScanTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body free-scan">
       <p class="free-chapter">📁 ${t('freeChapter')}: <b>${esc(chosen ? chosen.map((id) => chapterLabel(all.find((c) => c.id === id))).join(' + ') : t('freeChapterAuto'))}</b>
         <button type="button" class="linkbtn rechoose">${t('freeChapterChange')}</button></p>
@@ -753,11 +753,11 @@ async function appScan(images, chosen, rechoose) {
             <p class="muted"><small>${t('freeAltHelp')}</small></p></details></li>
         <li><b>${t('freeStep2')}</b>
           <textarea class="answer" rows="4" placeholder="${t('freePastePh')}"></textarea>
-          <div class="h-buttons"><button class="btn paste">📥 ${t('freePaste')}</button><button class="btn primary check">${t('freeNext')} →</button></div>
+          <div class="h-buttons"><button class="btn paste">📥 ${t('freePaste')}</button><button class="btn primary check">${t('freeNext')} ${ic('next')}</button></div>
           <div class="free-result" aria-live="polite"></div></li>
       </ol>
     </div>
-    <div class="modal-foot spread"><button class="btn" data-close>← ${t('back')}</button></div>`, { wide: true, sticky: true });
+    <div class="modal-foot spread"><button class="btn" data-close>${ic('back')} ${t('back')}</button></div>`, { wide: true, sticky: true });
   const q = (sel) => m.el.querySelector(sel);
   q('.rechoose').addEventListener('click', () => { m.close(); rechoose(); });
   q('.copy').addEventListener('click', async () => toast(await copyText(prompt) ? `📋 ${t('freeCopied')}` : t('freeCopyFailed')));
@@ -857,11 +857,11 @@ function pickChapters({ title = t('moveTo'), sub = t('pickChapterSub'), selected
   return new Promise((resolve) => {
     let result = null;
     const chosen = new Set(selected);
-    const m = modal(`<div class="modal-head"><h3>📁 ${esc(title)}</h3><button class="x" data-close>✕</button></div>
+    const m = modal(`<div class="modal-head"><h3>📁 ${esc(title)}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body"><p class="muted">${esc(sub)}</p><div class="chpick big"></div>
         <button class="btn small addch">＋ ${t('newChapter')}</button></div>
       <div class="modal-foot">${autoLabel ? `<button class="btn auto">${esc(autoLabel)}</button>` : `<button class="btn" data-close>${t('cancel')}</button>`}
-        <button class="btn primary ok">${esc(okLabel)}</button></div>`, { onClose: () => resolve(result) });
+        <button class="btn primary ok">${okLabel /* (the app's own text, may hold an icon) */}</button></div>`, { onClose: () => resolve(result) });
     const list = m.el.querySelector('.chpick');
     const okBtn = m.el.querySelector('.ok');
     const draw = () => {
@@ -893,7 +893,7 @@ function editChapter(existing = null) {
     const others = chapterList().filter((c) => c.id !== existing?.id && (c.rules?.length || c.roles?.length || c.summary?.length));
     const images = [];
     const start = existing ? 'keep' : 'standard';
-    const m = modal(`<div class="modal-head"><h3>📁 ${existing ? t('chapterEdit') : t('newChapter')}</h3><button class="x" data-close>✕</button></div>
+    const m = modal(`<div class="modal-head"><h3>📁 ${existing ? t('chapterEdit') : t('newChapter')}</h3><button class="x" data-close>${ic('close')}</button></div>
       <div class="modal-body chform">
         <div class="row"><label class="grow">${t('chapterName')}<input class="cname" maxlength="60" value="${esc(existing?.title || '')}"></label>
           <label class="cnumw">${t('chapterNumber')} <small class="muted">(${t('optional')})</small><input class="cnum" type="number" min="0" max="99" value="${existing?.number ?? ''}"></label></div>
@@ -925,7 +925,7 @@ function editChapter(existing = null) {
         try {
           const img = await prepareImage(file);
           images.push(img);
-          const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">✕</button></div>`);
+          const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">${ic('close')}</button></div>`);
           tEl.querySelector('.rm').addEventListener('click', () => { images.splice(images.indexOf(img), 1); tEl.remove(); });
           thumbs.appendChild(tEl);
         } catch (e) { toast(e.message); }
@@ -979,7 +979,7 @@ function chapterList() {
 function showChapters() {
   root.innerHTML = '';
   const el = h(`<div class="scan chapters">
-    <header class="g-head"><button class="iconbtn back">←</button><div class="logo">MUR<span class="o">D</span>OKU <small>${t('appSub')}</small></div></header>
+    <header class="g-head"><button class="iconbtn back">${ic('back')}</button><div class="logo">MUR<span class="o">D</span>OKU <small>${t('appSub')}</small></div></header>
     <section class="scan-body">
       <h2>📖 ${t('chapters')}</h2>
       <div class="chlist general"></div>
@@ -1048,7 +1048,7 @@ function showChapters() {
       try {
         const img = await prepareImage(f);
         images.push(img);
-        const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">✕</button></div>`);
+        const tEl = h(`<div class="thumb"><img src="${img.dataUrl}"><button class="iconbtn rm">${ic('close')}</button></div>`);
         tEl.querySelector('.rm').addEventListener('click', () => { images.splice(images.indexOf(img), 1); tEl.remove(); goBtn.disabled = !images.length; });
         thumbs.appendChild(tEl);
       } catch (e) { toast(e.message); }
@@ -1083,7 +1083,7 @@ function showChapters() {
 
 // ---------------- settings ----------------
 function openSettings(after, { focusKey = false, focusSync = false } = {}) {
-  const m = modal(`<div class="modal-head"><h3>${t('settings')}</h3><button class="x" data-close>✕</button></div>
+  const m = modal(`<div class="modal-head"><h3>${t('settings')}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body settings-form">
       <label class="row"><span>${t('language')}</span><select name="lang"><option value="nl">Nederlands</option><option value="en">English</option></select></label>
       <label class="chk"><input type="checkbox" name="dark"> ${t('darkMode')}</label>
@@ -1205,7 +1205,7 @@ async function runKeyTest(key, model, out) {
 // the settings, where it is entered.
 function requireKey(onFree = null) {
   if (settings.apiKey) return true;
-  const m = modal(`<div class="modal-head"><h3>🔑 ${t('keyNeededTitle')}</h3><button class="x" data-close>✕</button></div>
+  const m = modal(`<div class="modal-head"><h3>🔑 ${t('keyNeededTitle')}</h3><button class="x" data-close>${ic('close')}</button></div>
     <div class="modal-body"><p>${t('keyNeededBody')}</p><p class="muted"><small>${t('keyWhy')}</small></p>
       ${onFree ? `<p>${t('keyOrFree')}</p>` : ''}</div>
     <div class="modal-foot"><button class="btn" data-close>${t('cancel')}</button>${onFree ? `<button class="btn free">🆓 ${t('freeScanBtn')}</button>` : ''}<button class="btn primary toset">⚙ ${t('keyGoSettings')}</button></div>`);
@@ -1250,7 +1250,7 @@ function gatePhotoButtons(scope) {
 let profilesRedraw = null;
 function openProfiles({ first = false } = {}) {
   let offSync = null;
-  const m = modal(`<div class="modal-head"><h3>👤 ${t(first ? 'whoPlays' : 'profiles')}</h3>${first ? '' : '<button class="x" data-close>✕</button>'}</div>
+  const m = modal(`<div class="modal-head"><h3>👤 ${t(first ? 'whoPlays' : 'profiles')}</h3>${first ? '' : `<button class="x" data-close>${ic('close')}</button>`}</div>
     <div class="modal-body"><p class="muted">${t(first ? 'whoPlaysHelp' : 'profilesHelp')}</p>${first ? '<div class="syncnote"></div>' : ''}<div class="plist"></div>
       <div class="row padd"><input class="pname" maxlength="30" placeholder="${t('profileName')}">
         <button class="btn primary add">+ ${t('profileAdd')}</button></div></div>

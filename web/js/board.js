@@ -4,16 +4,16 @@ import { BOAT_KINDS } from './solver.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-// The objects a person can stand on that fill one square (a chair, a horse, a barrel…): a person placed there covers
-// it, so the piece shows it as a small badge. "r,c" -> the object's icon. Not marks, doors in a wall, or objects on
-// the line between squares (those stay visible next to the piece).
+// The objects a person can stand on (a chair, a horse, a bed…): a person placed there covers (part of) it, so the
+// piece shows it as a small badge, on every square of the object. "r,c" -> the object's icon. Not marks, doors in a
+// wall, or objects on the line between squares (those stay visible next to the piece).
 export function seatIcons(p) {
   const out = new Map();
   for (const o of p.objects || []) {
-    if (!o.cells || o.cells.length !== 1 || o.occupiable === false || o.type === 'mark' || o.between || o.corner) continue;
+    if (!o.cells?.length || o.occupiable === false || o.type === 'mark' || o.between || o.corner) continue;
     if (isDoorway(o.type, o.icon)) continue;
-    const [r, c] = o.cells[0];
-    out.set(`${r},${c}`, objectIcon(o.type, o.icon, true));
+    const icon = objectIcon(o.type, o.icon, true);
+    for (const [r, c] of o.cells) out.set(`${r},${c}`, icon);
   }
   return out;
 }

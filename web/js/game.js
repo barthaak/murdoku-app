@@ -1122,7 +1122,16 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const each = tr.dead.had.length <= 3 ? nowhereEach(tr, tr.dead) : null;
       const had = tr.dead.had.length <= 3 ? joinWith(tr.dead.had.map(sq), 'or') : null;
       const why = reasons(tr.dead.steps, tr.dead.j);
-      lines.push(`<b>${each ? t('hNowhereEach', nameOf(tr.dead.j), each) : had ? t('hNowhere', nameOf(tr.dead.j), had, why) : t('hNowhere2', nameOf(tr.dead.j), why)}</b>`);
+      const fit = tr.dead.fit;
+      if (fit) {
+        const lw = (l) => `${t(l.axis ? 'colWord' : 'rowWord', l.line + 1)}`;
+        const ls = [...fit.lines].sort((x, y) => y.axis - x.axis || x.line - y.line); // (columns first, then rows)
+        // per person who takes them: "column 3 and row 8 are taken by Damien and column 4 by Irene"
+        const by = [];
+        for (const l of ls) { const g = by.find((x) => x.who === l.by); if (g) g.ls.push(l); else by.push({ who: l.by, ls: [l] }); }
+        const taken = by.map((g, k) => t(k ? 'hTakenBy2' : 'hTakenBy', joinWith(g.ls.map(lw), 'and'), nameOf(g.who), g.ls.length > 1)).join(` ${t('and')} `);
+        lines.push(`<b>${t('hFitBlocked', nameOf(tr.dead.j), nameOf(fit.owner), nameOf(fit.about), joinWith(ls.map(lw), 'or'), taken)}</b>`);
+      } else lines.push(`<b>${each ? t('hNowhereEach', nameOf(tr.dead.j), each) : had ? t('hNowhere', nameOf(tr.dead.j), had, why) : t('hNowhere2', nameOf(tr.dead.j), why)}</b>`);
     } else if (tr.branch) {
       const sub = `<ul>${tr.branch.cases.map((c) => `<li>${story(c)}</li>`).join('')}</ul>`;
       // one short line per case (where it ends), the full reasoning folded away behind it

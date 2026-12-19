@@ -1057,6 +1057,42 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   return { kind: 'trial', i: todo[0], cell: sol[todo[0]], options: shown(todo[0]), trials: [] };
 }
 
+// "Jacob has nowhere left: by his clue about Damien he could only be on column 3 or 4, and those are Damien's and
+// Irene's": when a dead end is one clue about one other person plus rows and columns that are taken, name the squares
+// that clue still allows and who takes each of them. (Plainer than "the row or column of Damien and Irene is taken;
+// that doesn't fit Jacob's clue about Damien", which leaves the player to find out how the two fit together.)
+function fitBlocked(p, M, dead, fixedPlaced, t, rc) {
+  const steps = dead.steps || [];
+  if (steps.length !== 2) return null;
+  const block = steps.find((st) => st.tech === 'block');
+  const pair = steps.find((st) => st.tech === 'pair');
+  if (!block || !pair) return null;
+  const j = dead.j;
+  const o = pair.owner === j ? pair.other : pair.owner;
+  if (o === j || o === undefined) return null;
+  const at = (q) => fixedPlaced[q] || (t.singleCell[q] != null ? rc(t.singleCell[q]) : null);
+  const oCell = at(o);
+  if (!oCell) return null;
+  const ks = rulesFor(p, M)[pair.owner].filter((k) => isRelational(k) && !needsAll(k) && refsOf(p, k, M).includes(pair.owner === j ? o : j));
+  if (!ks.length) return null;
+  const n = p.suspects.length;
+  // the squares the clue itself allows (row and column rules aside), and the line of someone placed that takes each
+  const lines = [];
+  for (const cell of dead.had) {
+    const pos = Array(n).fill(null);
+    pos[j] = cell;
+    pos[o] = oCell;
+    if (!ks.every((k) => evalConstraint(p, k, pair.owner, pos, M))) continue;
+    const by = block.js.map((q) => [q, at(q)]).find(([, c]) => c && (c[0] === cell[0] || c[1] === cell[1]));
+    if (!by) return null;
+    const axis = by[1][1] === cell[1] ? 1 : 0; // (a column first: "column 3" over "row 8" when both)
+    const line = by[1][axis];
+    if (!lines.some((l) => l.axis === axis && l.line === line)) lines.push({ axis, line, by: by[0] });
+  }
+  if (!lines.length || lines.length > 4) return null;
+  return { owner: pair.owner, about: pair.owner === j ? o : j, lines };
+}
+
 // "Suppose suspect i stands on square x" (or "suppose the hidden fact is ..."): follow what that forces until
 // someone has nowhere left to go. When that needs one more case split, `branch` holds the cases.
 // cost: how long the story is (1000 = no dead end found).
@@ -1104,6 +1140,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     out.dead = coll
       ? { j: t.dead, other: t.collide, cell: rc(t.singleCell[t.dead]), otherCell: rc(t.singleCell[t.collide]), steps: [] }
       : { j: t.dead, had: [...start[t.dead]].map(rc), steps: summarize(t.why[t.dead], rc, t.why) };
+    if (!coll) out.dead.fit = fitBlocked(p, M, out.dead, fixedPlaced, t, rc);
     // only tell the part of the chain that leads to the dead end
     const need = new Set(coll ? [t.dead, t.collide] : mentions(out.dead.steps));
     for (let k = chain.length - 1; k >= 0; k--) if (need.has(chain[k].j)) mentions(chain[k].steps).forEach((j) => need.add(j));

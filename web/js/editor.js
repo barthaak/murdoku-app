@@ -1,5 +1,5 @@
 // Puzzle editor: correct a scanned puzzle (areas, terrain, objects, suspects, rules) and verify it has one solution.
-import { normalizePuzzle, compactPuzzle } from './model.js';
+import { normalizePuzzle, compactPuzzle, carpetsToTerrain } from './model.js';
 import { buildBoard, esc, seatIcons, pieceHtml } from './board.js';
 import { checkAsync, cancelCheck } from './analysis.js';
 import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor } from './art.js';
@@ -13,7 +13,7 @@ const REGION_COLORS = ['#e63946', '#2a9d8f', '#e9c46a', '#8338ec', '#fb8500', '#
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, initialMessage, chapters = [], pickChapters }) {
-  let cp = JSON.parse(JSON.stringify(raw)); // compact puzzle being edited
+  let cp = carpetsToTerrain(JSON.parse(JSON.stringify(raw))); // compact puzzle being edited (rugs as ground)
   let p = normalizePuzzle(cp);
   let brush = { mode: 'region', value: p.regions[0]?.id || 'A', objType: cp.objects?.[0]?.type || 'table', objOcc: false };
   let tab = 'grid';

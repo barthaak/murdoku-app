@@ -382,7 +382,8 @@ export function hasIcon(word) {
 }
 
 // Canonical object types (offered in the editor and to the scanner).
-export const OBJECT_TYPES = Object.keys(ICONS).filter((k) => !['pony', 'campfire', 'plate', 'crate'].includes(k));
+// (a rug is not an object but terrain "carpet": things can stand on it)
+export const OBJECT_TYPES = Object.keys(ICONS).filter((k) => !['pony', 'campfire', 'plate', 'crate', 'carpet'].includes(k));
 
 // ---------------------------------------------------------------- ships
 // A wooden hull filling a w×h block of cells (100 units per cell): round stern, pointed bow, plank deck.

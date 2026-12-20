@@ -9,6 +9,28 @@ const DEFAULT_TERRAIN_KEY = {
 
 const HOLE = '.';
 
+// A rug is ground, not a thing on a square: something (a chair, a table) can stand on it. Older scans made rugs
+// objects ("carpet"), which left no room for what stands on them: those become carpet terrain (in place).
+const CARPET_OBJECT_COLOR = '#e3a94f'; // how they were drawn as objects
+export function carpetsToTerrain(p) {
+  const rugs = (p.objects || []).filter((o) => /^(carpet|rug|tapijt)$/i.test(o.type || '') && !o.between && !o.corner);
+  if (!rugs.length || !Array.isArray(p.regionMap)) return p;
+  p.terrainKey ||= {};
+  const map = p.terrainMap || [];
+  let ch = Object.keys(p.terrainKey).find((x) => p.terrainKey[x] === 'carpet' && (p.terrainColors?.[x] || '').toLowerCase() === CARPET_OBJECT_COLOR);
+  if (!ch) {
+    ch = [...'cxyzhjmnqruvaeilgswbftdpko0123456789'].find((x) => !(x in p.terrainKey) && !(x in DEFAULT_TERRAIN_KEY) && !map.some((row) => row.includes(x)))
+      || [...'cxyzhjmnqruvaeil0123456789'].find((x) => !(x in p.terrainKey) && !map.some((row) => row.includes(x))) || '#';
+    p.terrainKey[ch] = 'carpet';
+    p.terrainColors = { ...(p.terrainColors || {}), [ch]: CARPET_OBJECT_COLOR };
+  }
+  const rows = Array.from({ length: p.regionMap.length }, (_, r) => [...(map[r] || '.'.repeat(p.regionMap[r].length)).padEnd(p.regionMap[r].length, '.')]);
+  for (const o of rugs) for (const [r, c] of o.cells || []) if (rows[r] && p.regionMap[r][c] && p.regionMap[r][c] !== HOLE) rows[r][c] = ch;
+  p.terrainMap = rows.map((row) => row.join(''));
+  p.objects = p.objects.filter((o) => !rugs.includes(o));
+  return p;
+}
+
 export function normalizePuzzle(raw) {
   const p = JSON.parse(JSON.stringify(raw));
   const errors = [];
@@ -17,6 +39,7 @@ export function normalizePuzzle(raw) {
   p.regions = p.regions || [];
   // "corner" is the older name of "between" (a thing on the line or crossing between its squares)
   p.objects = (p.objects || []).map((o, i) => ({ id: o.id || `obj${i + 1}`, occupiable: true, ...o, between: !!(o.between || o.corner) }));
+  carpetsToTerrain(p);
   p.suspects = (p.suspects || []).map((s, i) => ({ id: s.id || `s${i + 1}`, constraints: [], ...s }));
   // puzzle-wide rules hold for every suspect: the puzzle's own, those of its book chapters, and for every role
   // that is defined by a test (a task) "exactly <count> people satisfy it"

@@ -53,6 +53,7 @@ Je hoeft niet alles te doen: kies wat je wilt, en sla de rest over.
 | alleen spelen op deze computer | [Node.js](https://nodejs.org) 22 of nieuwer | [Snel starten](#snel-starten-web), meer niet |
 | spelen op je telefoon, tablet of andere computer | een GitHub- en een Cloudflare-account (allebei gratis) | 1, 2 en 5 |
 | op meerdere apparaten met dezelfde voortgang | een GitHub-token met alleen gist-rechten | 3, **voordat** je op een tweede apparaat begint |
+| je eigen gescande puzzels op al je apparaten | een fork van deze repo, Cloudflare, het GitHub-token en iets om mee te scannen (zie hieronder). Een puzzelrepo is **niet** nodig: je puzzels gaan mee met de synchronisatie (de originele foto's niet) | 1, 2, 3, 5 en 6 |
 | met meerdere spelers | niets: profielen zitten in de app | 4 |
 | de Android-app | [Android Studio](https://developer.android.com/studio) en Node.js op je computer | 5 |
 | puzzels of hoofdstukken scannen van een foto | **gratis:** een Claude-abonnement met de Claude-app. **Of betaald:** een API-sleutel van [console.anthropic.com](https://console.anthropic.com), maximaal zo'n $0,90 per puzzel | 6 |

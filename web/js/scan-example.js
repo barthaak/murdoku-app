@@ -48,11 +48,16 @@ export const GENERAL_EXAMPLE = {
   synonyms: { stoel: 'chair', bed: 'bed', struik: 'shrub', ton: 'barrel', roeiboot: 'rowboat', plant: 'plant', tafel: 'table', kast: 'cabinet' },
   suspects: [
     { name: 'Anna', gender: 'f', clue: 'Zat op een **stoel**.', constraints: [{ type: 'on', what: 'chair' }] },
-    { name: 'Bram', gender: 'm', clue: 'Lag in een **bed**.', constraints: [{ type: 'on', what: 'bed' }] },
     {
-      name: 'Cees', gender: 'm', clue: 'Was in de **Schuur**, ten zuiden van **Anna**.', constraints: [
+      name: 'Bram', gender: 'm', clue: 'Lag in een **bed**, ten noorden van **Anna**.', constraints: [
+        { type: 'on', what: 'bed', text: 'Lag in een **bed**' },
+        { type: 'dir', dir: 'north', person: 'Anna', text: 'ten noorden van **Anna**' },
+      ],
+    },
+    {
+      name: 'Cees', gender: 'm', clue: 'Was in de **Schuur**, in de **tweede kolom**.', constraints: [
         { type: 'in', region: 'Schuur', text: 'Was in de **Schuur**' },
-        { type: 'dir', dir: 'south', person: 'Anna', text: 'ten zuiden van **Anna**' },
+        { type: 'col', n: 2, text: 'in de **tweede kolom**' },
       ],
     },
     {
@@ -61,13 +66,14 @@ export const GENERAL_EXAMPLE = {
         { type: 'sameRow', what: 'cabinet', text: 'in dezelfde **rij** als de **kast**' },
       ],
     },
-    { name: 'Eva', gender: 'f', victim: true, clue: 'Het slachtoffer lag in de **eerste kolom**.', constraints: [{ type: 'col', n: 1 }] },
     {
-      name: 'Fien', gender: 'f', clue: 'Zat in de **roeiboot**. Niemand stond in de **Kas**.', constraints: [
+      name: 'Emma', gender: 'f', clue: 'Zat in de **roeiboot**. Niemand stond in de **Kas**.', constraints: [
         { type: 'on', what: 'rowboat', text: 'Zat in de **roeiboot**.' },
         { type: 'count', n: 0, test: { type: 'in', region: 'Kas' }, text: 'Niemand stond in de **Kas**.' },
       ],
     },
+    // (as in the books: the victim comes last, has a name with a V, and was alone with the murderer)
+    { name: 'Vera', gender: 'f', victim: true, clue: '**Het slachtoffer** Was alleen met haar moordenaar.', constraints: [] },
   ],
 };
 

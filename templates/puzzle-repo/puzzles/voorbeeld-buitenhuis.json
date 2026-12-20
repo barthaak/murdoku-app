@@ -235,18 +235,25 @@
     {
       "name": "Bram",
       "gender": "m",
-      "clue": "Lag in een **bed**.",
+      "clue": "Lag in een **bed**, ten noorden van **Anna**.",
       "constraints": [
         {
           "type": "on",
-          "what": "bed"
+          "what": "bed",
+          "text": "Lag in een **bed**"
+        },
+        {
+          "type": "dir",
+          "dir": "north",
+          "person": "Anna",
+          "text": "ten noorden van **Anna**"
         }
       ]
     },
     {
       "name": "Cees",
       "gender": "m",
-      "clue": "Was in de **Schuur**, ten zuiden van **Anna**.",
+      "clue": "Was in de **Schuur**, in de **tweede kolom**.",
       "constraints": [
         {
           "type": "in",
@@ -254,10 +261,9 @@
           "text": "Was in de **Schuur**"
         },
         {
-          "type": "dir",
-          "dir": "south",
-          "person": "Anna",
-          "text": "ten zuiden van **Anna**"
+          "type": "col",
+          "n": 2,
+          "text": "in de **tweede kolom**"
         }
       ]
     },
@@ -279,19 +285,7 @@
       ]
     },
     {
-      "name": "Eva",
-      "gender": "f",
-      "victim": true,
-      "clue": "Het slachtoffer lag in de **eerste kolom**.",
-      "constraints": [
-        {
-          "type": "col",
-          "n": 1
-        }
-      ]
-    },
-    {
-      "name": "Fien",
+      "name": "Emma",
       "gender": "f",
       "clue": "Zat in de **roeiboot**. Niemand stond in de **Kas**.",
       "constraints": [
@@ -310,6 +304,13 @@
           "text": "Niemand stond in de **Kas**."
         }
       ]
+    },
+    {
+      "name": "Vera",
+      "gender": "f",
+      "victim": true,
+      "clue": "**Het slachtoffer** Was alleen met haar moordenaar.",
+      "constraints": []
     }
   ]
 }

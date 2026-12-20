@@ -320,6 +320,11 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     p = normalizePuzzle(cp);
     return ch;
   }
+  // a letter to paint a kind with: one of that kind still in its default colour, else a new one. Picking a kind
+  // never changes squares already painted (only the colour picker changes every square of a letter).
+  function letterFor(kind) {
+    return Object.keys(p.terrainKey).find((x) => p.terrainKey[x] === kind && !cp.terrainColors?.[x]) || terrainLetter(kind);
+  }
   const tName = (name) => terrainLabel(name, getLang());
   // Which areas use terrain char ch: shown on a chip when two chips would otherwise read the same.
   function terrainWhere(ch) {
@@ -337,6 +342,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
   function renderBrushbar() {
     const modes = [['region', '▦', t('brushRegion')], ['terrain', '🎨', t('terrain')], ['object', '📦', t('object')], ['mark', '◰', t('brushMark')], ['erase', '⌫', t('brushErase')], ['label', '🏷', t('brushLabel')]];
     const terrains = usedTerrains();
+    if (brush.mode === 'terrain' && p.terrainKey[brush.value] && !terrains.includes(brush.value)) terrains.push(brush.value); // picked, not painted yet
     let opts = '';
     if (brush.mode === 'region') {
       opts = `<div class="chips">${cp.regions.map((r) => `<button class="chip rchip ${brush.value === r.id ? 'on' : ''}" data-id="${esc(r.id)}" style="--c:${regionColor(r.id)};--ci:${regionInk(r.id)}"><i>${esc(r.id)}</i>${esc(r.name || '???')}</button>`).join('')}
@@ -395,11 +401,11 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     brushbar.querySelector('.newmark')?.addEventListener('change', (e) => { const v = e.target.value.trim().toLowerCase(); if (v) setBrush({ mode: 'mark', markLabel: v }); });
     brushbar.querySelectorAll('.tchip').forEach((b) => b.addEventListener('click', () => setBrush({ mode: 'terrain', value: b.dataset.v })));
     // a new terrain from the catalogue (or an own name a clue uses): a new letter to paint with
-    const newTerrain = (kind) => { const x = terrainLetter(kind); setBrush({ mode: 'terrain', value: x }); };
+    const newTerrain = (kind) => setBrush({ mode: 'terrain', value: letterFor(kind) });
     brushbar.querySelectorAll('.tcell').forEach((b) => b.addEventListener('click', () => newTerrain(b.dataset.k)));
     brushbar.querySelector('.newterr')?.addEventListener('change', (e) => { const v = e.target.value.trim().toLowerCase(); if (v) newTerrain(v); });
     // kind and colour of the selected letter: every square with it changes at once
-    brushbar.querySelector('.tkind')?.addEventListener('change', (e) => { cp.terrainKey ||= {}; cp.terrainKey[brush.value] = e.target.value; changed(); renderTab(); });
+    brushbar.querySelector('.tkind')?.addEventListener('change', (e) => newTerrain(e.target.value));
     const tc = brushbar.querySelector('.tcolor');
     tc?.addEventListener('input', () => { cp.terrainColors = { ...(cp.terrainColors || {}), [brush.value]: tc.value }; redraw(); });
     tc?.addEventListener('change', () => { changed(); renderTab(); });

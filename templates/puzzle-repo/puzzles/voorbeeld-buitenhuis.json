@@ -37,9 +37,6 @@
     "f": "#c8a982",
     "w": "#9fc9e8"
   },
-  "terrainOccupiable": {
-    "water": false
-  },
   "regions": [
     {
       "id": "K",

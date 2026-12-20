@@ -9,7 +9,7 @@
 // Pure data + helpers (no DOM): the caller gives the puzzles and the check.
 
 // A small made-up puzzle with exactly one solution (positions and the names of the two unnamed areas): areas with
-// and without a name, multi-square furniture, things to sit or lie on, a boat on water that can't be walked on,
+// and without a name, multi-square furniture, things to sit or lie on, a boat on water (where one may stand, as in the books),
 // and clues of several kinds, each with the words it stands for.
 export const GENERAL_EXAMPLE = {
   format: 1,
@@ -23,7 +23,6 @@ export const GENERAL_EXAMPLE = {
   terrainMap: ['tttccc', 'tttccc', 'ggggcc', 'ffggff', 'ffggff', 'wwwwww'],
   terrainKey: { t: 'tiles', c: 'carpet', g: 'grass', f: 'floor', w: 'water' },
   terrainColors: { t: '#e9e2cf', c: '#c9a3d6', g: '#9cc96b', f: '#c8a982', w: '#9fc9e8' },
-  terrainOccupiable: { water: false },
   regions: [
     { id: 'K', name: 'Keuken', kind: 'room', labelCell: [1, 0] },
     { id: 'S', name: 'Slaapkamer', kind: 'room', labelCell: [2, 5] },

@@ -7,6 +7,7 @@ import { allChapters, applyChapters, generalRules, setBookChapters, chapterLabel
 import { t, setLang, getLang } from './i18n.js';
 import { downloadFiles, modal, message, h, toast, formatTime, ic } from './ui.js';
 import { pullToSync } from './pull.js';
+import { noTapZoom } from './no-zoom.js';
 import {
   loadSettings, saveSettings, loadUserPuzzles, saveUserPuzzle, deleteUserPuzzle, loadBuiltinPuzzles, loadBookChapters, newId,
   saveScanImages, loadScanImages, clearProgress, notifyChange, loadUserChapters, saveUserChapter, deleteUserChapter,
@@ -17,6 +18,7 @@ import { startAutoSync, syncNow, syncMeta, resetSync, hostSyncs, hostCheck, sync
 import { pickExample, GENERAL_EXAMPLE } from './scan-example.js';
 import { analyseAsync } from './analysis.js';
 
+noTapZoom(); // iPhone/iPad (Safari or the home-screen app): tapping never zooms in
 const root = document.getElementById('app');
 let settings = loadSettings();
 let builtins = [];

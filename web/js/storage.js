@@ -255,6 +255,10 @@ export function loadUserPuzzles() {
 export function saveUserPuzzle(p) {
   const all = loadUserPuzzles();
   all[p.id] = { ...p, updatedAt: Date.now() };
+  // no terrain where there is no square (older edits could leave some outside the board)
+  const q = all[p.id];
+  if (Array.isArray(q.terrainMap) && Array.isArray(q.regionMap))
+    q.terrainMap = q.terrainMap.map((row, r) => [...row].map((ch, c) => (q.regionMap[r]?.[c] === '.' ? '.' : ch)).join(''));
   write(K_PUZZLES, all);
   tomb('puzzle:' + p.id, false);
   notifyChange();

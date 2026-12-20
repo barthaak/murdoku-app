@@ -259,11 +259,15 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     const k = `${r},${c}`;
     if (painting.done.has(k)) return;
     painting.done.add(k);
+    // a spot that is no square (outside the board) only changes by the area brush, which makes it a square: no
+    // terrain, object, special square or label lands there by a finger sliding past the edge
+    if (cp.regionMap[r]?.[c] === '.' && brush.mode !== 'region') return;
     painting.edits++;
     if (brush.mode === 'region') {
       if (!(brush.value in painting.terr)) painting.terr[brush.value] = areaTerrain(brush.value, r, c);
       setChar(cp.regionMap, r, c, brush.value);
-      if (painting.terr[brush.value] && cp.terrainMap?.[r]) setChar(cp.terrainMap, r, c, painting.terr[brush.value]);
+      if (brush.value === '.') { if (cp.terrainMap?.[r]) setChar(cp.terrainMap, r, c, '.'); removeObjectAt(r, c); } // no square: nothing on it
+      else if (painting.terr[brush.value] && cp.terrainMap?.[r]) setChar(cp.terrainMap, r, c, painting.terr[brush.value]);
     }
     else if (brush.mode === 'terrain') {
       // the brush is a terrain letter of this puzzle (kind + colour); a name (older brush) gets a letter first

@@ -245,8 +245,11 @@ body.dark .tool.active small { color: #1b1b1baa; }
 .ship { position: absolute; }
 .ship svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cell.shipcell { background: none !important; }
-.rlabel { position: absolute; transform: translate(-50%, -60%); z-index: 4; pointer-events: none; font-weight: 900; text-transform: uppercase; font-size: clamp(7.5px, calc(var(--cellpx, 40px) * .2), 11.5px); color: #2e2420; letter-spacing: .03em;
-  white-space: nowrap; background: #fbf6ea; border: 1.5px solid #2e2420; border-radius: 5px; padding: .05em .4em; box-shadow: 0 0 0 2px #fbf6ea, 2px 3px 0 2px #0003; font-family: 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif; font-stretch: condensed; }
+/* narrow letters on every device: each system has its own condensed font (Android: sans-serif-condensed, iOS: Avenir
+   Next Condensed, Windows: Arial Narrow or Bahnschrift). Border and rim grow with the squares; a name wider than its
+   area gets smaller letters still (board.js fitLabel) */
+.rlabel { --rim: clamp(1px, calc(var(--cellpx, 40px) * .04), 2px); position: absolute; transform: translate(-50%, -60%); z-index: 4; pointer-events: none; font-weight: 700; line-height: 1.25; text-transform: uppercase; font-size: clamp(7px, calc(var(--cellpx, 40px) * .2), 11.5px); color: #2e2420; letter-spacing: .02em;
+  white-space: nowrap; background: #fbf6ea; border: clamp(1px, calc(var(--cellpx, 40px) * .035), 1.5px) solid #2e2420; border-radius: 4px; padding: 0 .35em; box-shadow: 0 0 0 var(--rim) #fbf6ea, 1px 2px 0 var(--rim) #0003; font-family: 'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, 'Avenir Next Condensed', Bahnschrift, 'Helvetica Neue', Arial, sans-serif; font-stretch: condensed; }
 .rlabel.at-l { left: 2px !important; transform: translate(0, -60%); }
 .rlabel.at-r { left: auto !important; right: 2px; transform: translate(0, -60%); }
 .rlabel.hl { color: #fff; background: var(--blue); transform: translate(-50%, -60%) scale(1.1); }

@@ -239,7 +239,7 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
     b.style.top = `${((lc[0] + 1) / p.rows) * 100}%`;
     b.textContent = name;
     // an area for nobles (chapter "De middeleeuwen") has a crown and a purple border, as in the book
-    if ((reg.tags || []).some((x) => /^(noble|nobles|edel|edelen|adel)$/i.test(x))) { b.classList.add('noble'); b.textContent = `♛ ${name}`; }
+    if ((reg.tags || []).some((x) => /^(noble|nobles|edel|edelen|adel)$/i.test(x))) { b.classList.add('noble'); b.textContent = `♛\u2009${name}`; }
     b.dataset.full = b.textContent;
     if (onLabelClick && !reg.name) b.addEventListener('click', (e) => { e.stopPropagation(); onLabelClick(reg, b); });
     // a shortened name ("Kamer van de…"): hover or tap shows the whole name for a moment, without marking the square
@@ -349,6 +349,7 @@ function placeLabels(el, labels, p) {
     if (!home) continue;
     const full = b.dataset.full || b.textContent;
     if (b.textContent !== full) b.textContent = full;
+    fitLabel(b, reg, home);
     let pick = bestPlace(b, reg, home, 0);
     if (!pick) continue;
     // shorten only when the full name hides a meeting of lines inside the board or a passage wherever it goes, and
@@ -371,6 +372,21 @@ function placeLabels(el, labels, p) {
     b.style.left = `${(pick.ax / p.cols) * 100}%`;
     b.style.top = `${((pick.r + 1) / p.rows) * 100}%`;
     b.classList.remove('at-l', 'at-r'); // the position above already keeps it on the board
+  }
+
+  // a name wider than its area (in the row of its square) gets smaller letters, down to
+  // what is still readable: better a small whole name than one that hangs over the neighbours or ends in "…"
+  function fitLabel(b, reg, home) {
+    b.style.fontSize = '';
+    if (b.tagName === 'BUTTON' || !b.offsetWidth) return;
+    let run = 1;
+    for (let c = home[1]; c >= 0 && id(home[0], c) === reg.id; c--) run = home[1] - c + 1;
+    for (let c = home[1] + 1; c < p.cols && id(home[0], c) === reg.id; c++) run++;
+    const room = run * cw - 4; // (the walls)
+    if (b.offsetWidth <= room) return;
+    const size = parseFloat(getComputedStyle(b).fontSize);
+    const fit = Math.max(size * 0.78, Math.min(size, 6), size * room / b.offsetWidth);
+    b.style.fontSize = `${Math.floor(fit * 10) / 10}px`;
   }
 
   function bestPlace(b, reg, home, extraCost) {

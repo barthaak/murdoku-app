@@ -878,3 +878,10 @@ body.dark .tedit { background: #ffffff14; }
 .game input, .game textarea, .game [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 /* (undo/redo got a big font size for the old text arrows; the line icons need less) */
 .g-tools .undoredo .ti .ic { width: .9em; height: .9em; }
+.tedit .thex { width: 6.5em; font-family: ui-monospace, monospace; font-size: .85rem; padding: .15rem .3rem; -webkit-user-select: text; user-select: text; }
+.tpal { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.tpal small { flex-basis: 100%; }
+.tpc { display: inline-flex; align-items: center; font: .78rem ui-monospace, monospace; padding: .15rem .4rem .15rem .25rem; border: 1px solid #0002; border-radius: 6px; background: #fff8; color: inherit; cursor: pointer; }
+.tpc.on { outline: 2px solid var(--accent, #2a6df4); }
+.tpc .tsw { margin-right: .3em; width: 1.1em; height: 1.1em; }
+body.dark .tpc { background: #0003; border-color: #fff3; }

@@ -320,10 +320,23 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     p = normalizePuzzle(cp);
     return ch;
   }
-  // a letter to paint a kind with: one of that kind still in its default colour, else a new one. Picking a kind
-  // never changes squares already painted (only the colour picker changes every square of a letter).
-  function letterFor(kind) {
-    return Object.keys(p.terrainKey).find((x) => p.terrainKey[x] === kind && !cp.terrainColors?.[x]) || terrainLetter(kind);
+  // a letter to paint a kind with, in a colour (none = the kind's default): one already like that, else a new one.
+  // Picking a kind never changes squares already painted (only the colour picker changes every square of a letter).
+  function letterFor(kind, color) {
+    const want = color && color.toLowerCase() !== (terrainDefaultColor(kind) || '').toLowerCase() ? color.toLowerCase() : null;
+    const same = Object.keys(p.terrainKey).find((x) => p.terrainKey[x] === kind && (cp.terrainColors?.[x]?.toLowerCase() || null) === want);
+    if (same) return same;
+    const x = terrainLetter(kind);
+    if (want) cp.terrainColors = { ...(cp.terrainColors || {}), [x]: want };
+    return x;
+  }
+  // colours that fit this puzzle: those of its terrains, each also a bit lighter and darker (the colour picker's
+  // suggestions, instead of the browser's bright standard ones)
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const mix = (c, to, k) => `#${c.slice(1).match(/../g).map((x) => Math.round(parseInt(x, 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('')}`;
+  function puzzlePalette() {
+    const base = [...new Set(usedTerrains().map((x) => tColor(x).toLowerCase()).filter((c) => HEX.test(c)))];
+    return { base, all: [...new Set([...base, ...base.flatMap((c) => [mix(c, 255, 0.35), mix(c, 0, 0.25)])])].slice(0, 30) };
   }
   const tName = (name) => terrainLabel(name, getLang());
   // Which areas use terrain char ch: shown on a chip when two chips would otherwise read the same.
@@ -353,12 +366,16 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       const ch = brush.value;
       const name = ch && p.terrainKey[ch];
       const known = name && terrainKind(name);
+      const pal = puzzlePalette();
       opts = `<small class="tsub">${t('terrainInPuzzle')}</small>
         <div class="chips">${terrains.map((x) => `<button class="chip tchip ${ch === x ? 'on' : ''}" data-v="${esc(x)}">${tSwatch(p.terrainKey[x], cp.terrainColors?.[x])}${esc(tName(p.terrainKey[x]))}${terrains.filter((y) => tName(p.terrainKey[y]) === tName(p.terrainKey[x])).length > 1 && terrainWhere(x) ? `<small class="twhere">${esc(terrainWhere(x))}</small>` : ''}</button>`).join('')}</div>
         ${name ? `<div class="tedit">
           <label>${t('terrainKind')} <select class="tkind">${known ? '' : `<option value="${esc(name)}" selected>${esc(name)}</option>`}${TERRAIN_LIST.map((k) => `<option value="${k}" ${known === k && name === k ? 'selected' : known === k ? 'selected' : ''}>${esc(tName(k))}</option>`).join('')}</select></label>
-          <label>${t('terrainColor')} <input type="color" class="tcolor" value="${esc(tColor(ch))}"></label>
+          <label>${t('terrainColor')} <input type="color" class="tcolor" list="tpal" value="${esc(tColor(ch))}"></label>
+          <input class="thex" value="${esc(tColor(ch).toLowerCase())}" size="8" maxlength="7" spellcheck="false" autocomplete="off" title="${t('terrainHex')}">
+          <datalist id="tpal">${pal.all.map((c) => `<option value="${c}">`).join('')}</datalist>
           ${cp.terrainColors?.[ch] ? `<button class="btn small tcreset">${t('terrainColorDefault')}</button>` : ''}
+          <div class="tpal"><small>${t('terrainPalette')}</small>${pal.base.map((c) => `<button class="tpc ${c === tColor(ch).toLowerCase() ? 'on' : ''}" data-c="${c}"><span class="tsw" style="background:${c}"></span>${c}</button>`).join('')}</div>
           <small class="muted">${t('terrainEditHint')}</small></div>` : ''}
         <details class="tcat"><summary>＋ ${t('terrainAll', TERRAIN_LIST.length)}</summary>
           <div class="tgrid">${TERRAIN_LIST.map((k) => `<button class="tcell" data-k="${k}">${tSwatch(k)}<span>${esc(tName(k))}</span></button>`).join('')}</div>
@@ -405,9 +422,12 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     brushbar.querySelectorAll('.tcell').forEach((b) => b.addEventListener('click', () => newTerrain(b.dataset.k)));
     brushbar.querySelector('.newterr')?.addEventListener('change', (e) => { const v = e.target.value.trim().toLowerCase(); if (v) newTerrain(v); });
     // kind and colour of the selected letter: every square with it changes at once
-    brushbar.querySelector('.tkind')?.addEventListener('change', (e) => newTerrain(e.target.value));
+    brushbar.querySelector('.tkind')?.addEventListener('change', (e) => setBrush({ mode: 'terrain', value: letterFor(e.target.value, tColor(brush.value)) }));
+    const setColor = (c) => { cp.terrainColors = { ...(cp.terrainColors || {}), [brush.value]: c.toLowerCase() }; changed(); renderTab(); };
+    brushbar.querySelector('.thex')?.addEventListener('change', (e) => { const v = e.target.value.trim().replace(/^#?/, '#'); if (HEX.test(v)) setColor(v); else e.target.value = tColor(brush.value).toLowerCase(); });
+    brushbar.querySelectorAll('.tpc').forEach((b) => b.addEventListener('click', () => setColor(b.dataset.c)));
     const tc = brushbar.querySelector('.tcolor');
-    tc?.addEventListener('input', () => { cp.terrainColors = { ...(cp.terrainColors || {}), [brush.value]: tc.value }; redraw(); });
+    tc?.addEventListener('input', () => { cp.terrainColors = { ...(cp.terrainColors || {}), [brush.value]: tc.value }; const h = brushbar.querySelector('.thex'); if (h) h.value = tc.value; redraw(); });
     tc?.addEventListener('change', () => { changed(); renderTab(); });
     brushbar.querySelector('.tcreset')?.addEventListener('click', () => { delete cp.terrainColors[brush.value]; if (!Object.keys(cp.terrainColors).length) delete cp.terrainColors; changed(); renderTab(); });
     // object type / occupiable: apply to the selected object, and are used for new objects

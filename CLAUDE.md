@@ -90,7 +90,7 @@ How to help:
 - `web/js/chapters.js` chapter logic; the book's chapters and general rules are data in
   `web/puzzles/chapters.json` (book content, kept with the puzzles; without it the app knows no book chapters
   and shows a made-up example puzzle when there are no puzzles either)
-- `web/js/play-clock.js` the playing time: stands still in the background, behind another window and after 2 idle minutes
+- `web/js/play-clock.js` the playing time: stands still in the background and behind another window (thinking without input counts)
 - `web/js/i18n.js` all texts, NL and EN (add both) · `web/puzzles/` the puzzles (git-ignored: from the puzzle repo), format in
   [docs/puzzle-format.md](docs/puzzle-format.md)
 - `functions/api/gh` Cloudflare Pages Function: sync through the site with the `GIST_TOKEN` secret (only behind

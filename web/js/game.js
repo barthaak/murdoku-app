@@ -5,6 +5,7 @@ import { analyseAsync, hintAsync } from './analysis.js';
 import { labelCell } from './model.js';
 import { fromPage } from './explain.js';
 import { loadProgress, saveProgress, clearProgress, isStale, layoutSig, hasStarted, loadUndo, saveUndo, clearUndo } from './storage.js';
+import { playClock } from './play-clock.js';
 import { t, getLang } from './i18n.js';
 import { OBJECT_NL } from './art.js';
 import { modal, message, toast, avatarHtml, formatTime, h, ic } from './ui.js';
@@ -1716,16 +1717,16 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
 
   // ---------- timer ----------
   timerEl.hidden = !settings.showTimer;
-  let last = performance.now();
+  // the clock runs from the player's first input on (not from opening the puzzle), and only while they are at it
+  const clock = playClock((ms) => { if (!prog.solved && hasStarted(prog)) prog.elapsed += ms; }, () => { if (hasStarted(prog)) persist(); });
   const tick = () => {
-    const now = performance.now();
-    // the clock runs from the player's first input on (not from opening the puzzle)
-    if (!prog.solved && !document.hidden && hasStarted(prog)) prog.elapsed += now - last;
-    last = now;
+    const on = clock.tick();
     timerEl.textContent = formatTime(prog.elapsed);
+    timerEl.classList.toggle('still', !on && !prog.solved);
+    return on;
   };
   tick();
-  const timer = setInterval(() => { tick(); if (hasStarted(prog) && Math.floor(prog.elapsed / 1000) % 5 === 0) persist(); }, 1000);
+  const timer = setInterval(() => { if (tick() && hasStarted(prog) && Math.floor(prog.elapsed / 1000) % 5 === 0) persist(); }, 1000);
 
   drawCards();
   drawBoard();
@@ -1759,7 +1760,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       namesObs?.disconnect();
       stacked.removeEventListener?.('change', fitBoard);
       clearInterval(timer);
-      tick();
+      clock.stop();
       persist();
       document.removeEventListener('keydown', onKey);
       removeEventListener('resize', placeHintBox);

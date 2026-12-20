@@ -1,10 +1,15 @@
 package app.murdokuscanner;
 
+import android.content.ContentValues;
 import android.content.Intent;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -92,6 +97,33 @@ public class MainActivity extends BridgeActivity {
                 return out.toString();
             }
 
+            // saves files '[{"name":"a.json","type":"application/json","base64":"..."}]' in the Downloads folder (the
+            // WebView can't download). Before Android 10 that needs a permission: false, and the page shares instead.
+            @JavascriptInterface
+            public boolean save(String filesJson) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+                ArrayList<Uri> made = new ArrayList<>();
+                try {
+                    JSONArray files = new JSONArray(filesJson);
+                    for (int i = 0; i < files.length(); i++) {
+                        JSONObject f = files.getJSONObject(i);
+                        ContentValues v = new ContentValues();
+                        v.put(MediaStore.MediaColumns.DISPLAY_NAME, new File(f.getString("name")).getName());
+                        v.put(MediaStore.MediaColumns.MIME_TYPE, f.getString("type"));
+                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                        if (u == null) throw new java.io.IOException("no file");
+                        made.add(u);
+                        try (OutputStream os = getContentResolver().openOutputStream(u)) { os.write(Base64.decode(f.getString("base64"), Base64.DEFAULT)); }
+                    }
+                    return true;
+                } catch (Exception e) {
+                    // nothing half saved
+                    for (Uri u : made) { try { getContentResolver().delete(u, null, null); } catch (Exception gone) { /* already gone */ } }
+                    return false;
+                }
+            }
+
             @JavascriptInterface
             public boolean share(String filesJson, String text, String title, String pkg) {
                 try {
@@ -101,18 +133,20 @@ public class MainActivity extends BridgeActivity {
                     if (old != null) for (File f : old) f.delete();
                     ArrayList<Uri> uris = new ArrayList<>();
                     boolean allImages = true;
+                    boolean anyImage = false;
                     JSONArray files = new JSONArray(filesJson);
                     for (int i = 0; i < files.length(); i++) {
                         JSONObject f = files.getJSONObject(i);
                         String name = new File(f.getString("name")).getName();
-                        if (!name.endsWith(".jpg")) allImages = false;
+                        if (name.endsWith(".jpg")) anyImage = true;
+                        else allImages = false;
                         File out = new File(dir, name);
                         try (FileOutputStream os = new FileOutputStream(out)) { os.write(Base64.decode(f.getString("base64"), Base64.DEFAULT)); }
                         uris.add(FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out));
                     }
                     Intent send = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
                     // (a mix of photos and a text file: the receiving app reads each file's own type)
-                    send.setType(allImages ? "image/jpeg" : "image/*");
+                    send.setType(allImages ? "image/jpeg" : anyImage ? "image/*" : "*/*");
                     if (uris.size() == 1) send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
                     else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
                     if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);

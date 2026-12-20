@@ -70,10 +70,43 @@ export function formatTime(ms) {
   return hh ? `${hh}:${pad(m % 60)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-export function downloadText(filename, text) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+const toBase64 = (blob) => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1));
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(blob);
+});
+// (an iPad says it is a Mac, but a Mac has no touch screen)
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+// Saves files ([{ name, blob }]) on the device. An ordinary download link does nothing in the Android app (its WebView
+// can't download: the app itself puts them in Downloads, else the share menu) and is unreliable on iPhone/iPad in an
+// app on the home screen (there the share menu, with "Save to Files").
+export async function downloadFiles(files) {
+  const native = window.MurdokuNative;
+  if (native?.save || native?.share) {
+    try {
+      const list = JSON.stringify(await Promise.all(files.map(async (f) => ({ name: f.name, type: f.blob.type, base64: await toBase64(f.blob) }))));
+      if (native.save?.(list)) toast(`⤓ ${t('savedInDownloads', files.map((f) => f.name))}`, 5000);
+      else if (!native.share?.(list, '', files[0].name, '')) toast(t('saveFailed'));
+    } catch (e) {
+      console.error(e);
+      toast(t('saveFailed'));
+    }
+    return;
+  }
+  if (isIOS()) {
+    const data = { files: files.map((f) => new File([f.blob], f.name, { type: f.blob.type })) };
+    if (navigator.canShare?.(data)) {
+      try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+  }
+  files.forEach((f, i) => setTimeout(() => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f.blob);
+    a.download = f.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }, i * 400));
 }
+export const downloadText = (name, text) => downloadFiles([{ name, blob: new Blob([text], { type: 'application/json' }) }]);

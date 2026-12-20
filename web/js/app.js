@@ -5,7 +5,7 @@ import { mountEditor } from './editor.js';
 import { prepareImage, scanPuzzle, recheckPuzzle, imageFromDataUrl, testApiKey, scanChapter, maxScanCost, appScanFiles, appScanPrompt, checkAppAnswer, finishAppScan, repairText, appChapterPrompt, appChapterFiles, chapterFromText, maxChapterCost } from './scanner.js';
 import { allChapters, applyChapters, generalRules, setBookChapters, chapterLabel, newChapterId } from './chapters.js';
 import { t, setLang, getLang } from './i18n.js';
-import { modal, message, h, toast, formatTime, ic } from './ui.js';
+import { downloadFiles, modal, message, h, toast, formatTime, ic } from './ui.js';
 import { pullToSync } from './pull.js';
 import {
   loadSettings, saveSettings, loadUserPuzzles, saveUserPuzzle, deleteUserPuzzle, loadBuiltinPuzzles, loadBookChapters, newId,
@@ -761,14 +761,7 @@ function freeDialog({ title, top = '', help = null, files, prompt, message, chec
     <div class="modal-foot spread"><button class="btn" data-close>${ic('back')} ${t('back')}</button></div>`, { wide: true, sticky: true, onClose });
   const q = (sel) => m.el.querySelector(sel);
   q('.copy').addEventListener('click', async () => toast(await copyText(prompt) ? `📋 ${t('freeCopied')}` : t('freeCopyFailed')));
-  q('.dl').addEventListener('click', () => {
-    pics.forEach((f, i) => setTimeout(() => {
-      const a = document.createElement('a');
-      a.href = f.dataUrl;
-      a.download = f.name;
-      a.click();
-    }, i * 400));
-  });
+  q('.dl').addEventListener('click', () => downloadFiles(pics.map((f) => ({ name: f.name, blob: b64File(f.base64, f.name, f.type) }))));
   q('.share')?.addEventListener('click', async () => {
     if (native) {
       if (!native.share(JSON.stringify(files.map(({ name, base64 }) => ({ name, base64 }))), message, t('freeShare'), CLAUDE_ANDROID)) toast(t('freeShareFailed'));

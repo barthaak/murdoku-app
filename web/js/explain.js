@@ -509,6 +509,13 @@ function propagate(p, placed, start, M, live = []) {
           if (!must) for (const j of others) if (can[j].some((y) => Math.floor(y / C) !== r && y % C !== c) && ++sup >= min) break;
           if (!must && sup >= min) continue;
           const reason = { tech: 'demand', d, rule: ruleRef(demands[d].k), role: demands[d].k._role || null, test, min, must, who, ...(must ? tell() : { spots: tell().spots }) };
+          if (!must && min === 1) {
+            // how standing here takes the last squares for it: they all lie in this column and / or row, and the
+            // others are taken already ("column 4 is taken then, and column 6 by Katrijn")
+            const left = others.flatMap((j) => can[j]).map(rc);
+            reason.own = left.every((q) => q[1] === c) ? [{ axis: 1, line: c }] : left.every((q) => q[0] === r) ? [{ axis: 0, line: r }] : [{ axis: 1, line: c }, { axis: 0, line: r }];
+            reason.taken = tell().taken.filter((l) => l.by !== i && tell().spots.some((q) => q[l.axis] === l.line && !reason.own.some((o) => q[o.axis] === o.line)));
+          }
           if (!playerFixed(i)) drop(i, x, reason);
           else if (cand[i].has(x)) { why[i].push({ ...reason, cell: x, round }); cand[i].delete(x); changed = true; }
         }
@@ -765,7 +772,9 @@ export function ruleClash(p, placed, i, x) {
   // which takes a whole line of reasoning. So the rule counts here only if it also fails with every "at least" taken
   // out ("exactly one on a chair" keeps its "at most one": a second person on a chair breaks it at once).
   let hit = null;
-  if (ok([])) for (const r of rules) if (!ok([r]) && !ok([atMostOnly(r)])) { hit = r; break; }
+  // (one board that meets all of them at once, as nearly always, settles it: no rule clashes. And when that search
+  // runs out of time, the ones below, with less to go on, do too)
+  if (!ok(rules.map(atMostOnly)) && ok([])) for (const r of rules) if (!ok([r]) && !ok([atMostOnly(r)])) { hit = r; break; }
   memo.set(key, hit);
   return hit;
 }
@@ -998,7 +1007,10 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     }
     return via.length ? { steps: summarize(mine, rc, r2.why), via } : null;
   };
-  const known = cand.map((set, j) => {
+  // (what a "suppose" story starts from: a right cross on the board is plain to see, so the story never spends a
+  // line on why someone can't stand there)
+  const known = cand.map((all, j) => {
+    const set = placed[j] ? all : new Set([...all].filter((y) => !xs.has(y) || solCells.has(y)));
     if (placed[j] || !notes[j]?.size) return set;
     const own = new Set(unaryCells(p, j, M).map(([r, c]) => r * C + c));
     const wide = new Set(set);
@@ -1037,14 +1049,54 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     return base;
   }
 
+  // Still an option for the player? A cross rules a square out. Notes count only where the player made them: a square
+  // with notes but without this person is ruled out for them; a square without any notes (not looked at yet) and a
+  // person without any notes fall back to the reasoning (cand).
+  const notedAt = new Set(notes.flatMap((set) => [...set]));
+  // Someone whose notes hold their right square: those notes are the player's list for them,
+  // so a square left out of it is ruled out already ("Goruk: one of these") and a story about it tells them nothing.
+  const fullList = (i) => notes[i]?.size >= 1 && notes[i].has(solIdx(i));
+  const isOpen = (i, x) => !xs.has(x) && (fullList(i) ? notes[i].has(x) : !notes[i]?.size || notes[i].has(x) || !notedAt.has(x));
+  // a quick sweep over everybody's squares (people with the fewest first) for squares that go wrong at once: the
+  // fallback when nobody can be settled, done before the deep searches can use up the time
+  let swept = null;
+  const sweep = (until, depths = [0, 1], split = 3) => {
+    for (const depth of depths) {
+      let best = null; // (without a split: the shortest story of all, not the first one found)
+      splitMax = split; // quick: only splits over people with very few squares left
+      for (const i of [...todo].filter((j) => cand[j].size > 1).sort((a, b) => cand[a].size - cand[b].size)) {
+        if (Date.now() > until) break;
+        const got = [];
+        for (const x of cand[i]) {
+          if (x === solIdx(i) || !isOpen(i, x)) continue;
+          if (Date.now() > until) break;
+          const tr = tryCase(p, placed, known, M, { i, x }, depth, live);
+          if (tr.cost < 1000) got.push(tr);
+        }
+        if (!got.length) continue;
+        got.sort((a, b) => a.cost - b.cost);
+        if (!best || got[0].cost < best.trials[0].cost) best = { i, trials: got, score: 0 };
+        if (depth > 0) break;
+      }
+      if (best) { swept = best; return; }
+      if (Date.now() > until) return;
+    }
+  };
   // 0. squares the player noted for someone that can't be: explain why each of them is ruled out
   // (the stories take long to find and only count when nobody has become certain, see below: skipped otherwise)
   const someoneReady = todo.some((i) => cand[i].size === 1 && [...cand[i]][0] === solIdx(i));
+  // The shortest story without any split ("suppose Katrijn is there: then nobody can be in the chapel any more"), looked
+  // for first: it takes little time, while the searches below can use up all of it on a big puzzle. It is the hint only
+  // when they can't settle anybody: a hint that places someone always says more than one square crossed off.
+  if (!someoneReady) sweep(T0 + BUDGET * 0.3, [0]);
+  const quick = swept;
+  splitMax = 8;
   const noteHints = [];
   for (const i of todo) {
     const own = [...(notes[i] || [])];
     if (own.length < 2 || !own.includes(solIdx(i))) continue;
     const wrong = own.filter((x) => x !== solIdx(i));
+    let stuck = false; // (one note without a story: then this hint is off, and the others need none either)
     const why1 = wrong.map((x) => {
       const rule = ruleClash(p, placed, i, x);
       if (rule) return { cell: rc(x), rule: ruleRef(rule), cost: 0 };
@@ -1054,8 +1106,9 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (via) return { cell: rc(x), ...via, cost: 2 };
       if (!cellAt(p, ...rc(x)).occ) return { cell: rc(x), own: 'occ', cost: 0 };
       if (!unaryCells(p, i, M).some(([r, c]) => r * C + c === x)) return { cell: rc(x), ...ownClash(p, i, x, M), cost: 0 };
-      if (someoneReady) return { cell: rc(x), trial: null, cost: 1000 };
+      if (someoneReady || stuck || over(0.5)) return { cell: rc(x), trial: null, cost: 1000 };
       const tr = tryCase(p, placed, known, M, { i, x }, 1, live);
+      stuck = !(tr.dead || tr.branch);
       return { cell: rc(x), trial: withPre(tr), cost: tr.dead || tr.branch ? 2 + tr.cost : 1000 };
     });
     const cost = why1.reduce((a, w) => a + w.cost, 0);
@@ -1153,41 +1206,14 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     }
   };
   const good = () => options.some((o) => o.score < 1000 && o.kind !== 'narrow');
-  // Still an option for the player? A cross rules a square out. Notes count only where the player made them: a square
-  // with notes but without this person is ruled out for them; a square without any notes (not looked at yet) and a
-  // person without any notes fall back to the reasoning (cand).
-  const notedAt = new Set(notes.flatMap((set) => [...set]));
-  // Someone whose notes hold their right square: those notes are the player's list for them,
-  // so a square left out of it is ruled out already ("Goruk: one of these") and a story about it tells them nothing.
-  const fullList = (i) => notes[i]?.size >= 1 && notes[i].has(solIdx(i));
-  const isOpen = (i, x) => !xs.has(x) && (fullList(i) ? notes[i].has(x) : !notes[i]?.size || notes[i].has(x) || !notedAt.has(x));
   // the squares a hint shows as still possible: what the reasoning has left AND the player has not ruled out yet
   // (crossed, or left out of the notes); the player's own marks are never wrong here, mistakes are pointed out first
   const shown = (i) => {
     const left = [...cand[i]].filter((x) => isOpen(i, x));
     return (left.length ? left : [...cand[i]]).map(rc);
   };
-  // a quick sweep over everybody's squares (people with the fewest first) for squares that go wrong at once: the
-  // fallback when nobody can be settled, done before the deep searches can use up the time
-  let swept = null;
-  const sweep = (until, depths = [0, 1], split = 3) => {
-    for (const depth of depths) {
-      splitMax = split; // quick: only splits over people with very few squares left
-      for (const i of [...todo].filter((j) => cand[j].size > 1).sort((a, b) => cand[a].size - cand[b].size)) {
-        if (Date.now() > until) return;
-        const got = [];
-        for (const x of cand[i]) {
-          if (x === solIdx(i) || !isOpen(i, x)) continue;
-          if (Date.now() > until) break;
-          const tr = tryCase(p, placed, known, M, { i, x }, depth, live);
-          if (tr.cost < 1000) got.push(tr);
-        }
-        if (got.length) { swept = { i, trials: got.sort((a, b) => a.cost - b.cost), score: 0 }; return; }
-      }
-    }
-  };
   cellTries(1);
-  if (!good()) { sweep(T0 + BUDGET * 1.2); splitMax = 8; }
+  if (!good()) { if (!quick) sweep(T0 + BUDGET * 1.2, [1]); splitMax = 8; }
   if (!good()) {
     // deeper: one more case split for the hidden facts, and (on small grids) for squares
     options.length = 0;
@@ -1212,8 +1238,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // smaller step that does hold up: rule out the squares of one person that go wrong, each with its story. The
   // game remembers them (K['#out']), so the next hint builds on it, and a hard puzzle is solved in explained steps.
   if (!options.length || (options[0].kind === 'trial' && options[0].score >= 1000)) {
-    let pick = null;
-    for (const o of options) {
+    let pick = quick;
+    for (const o of quick ? [] : options) {
       if (o.kind !== 'trial') continue;
       // only squares the player still has open: ruling out what they already ruled out is no step
       const got = o.trials.filter((tr) => tr.cost < 1000 && tr.cell && isOpen(o.i, tr.cell[0] * C + tr.cell[1]));
@@ -1238,7 +1264,11 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       // (a square a rule of the puzzle already rules out at a glance gets that rule as its reason, not the story)
       // (only the plain ones: a long story next to a short one makes the whole hint long; it comes later, if still needed)
       const least = Math.min(...pick.trials.map((tr) => tr.cost));
-      const trials = pick.trials.filter((tr) => tr.cost <= least + 2).map((tr) => {
+      // (and a handful at most: a list of thirty squares is no hint; the rest comes in the next one)
+      const near = pick.trials.filter((tr) => tr.cost <= least + 2).sort((a, b) => a.cost - b.cost);
+      const short = near.filter((tr) => !tr.branch && (tr.dead?.steps?.length || 0) <= 4); // (no long list of reasons)
+      const plain = (short.length ? short : near).slice(0, 6);
+      const trials = plain.map((tr) => {
         const rule = ruleClash(p, placed, pick.i, tr.cell[0] * C + tr.cell[1]);
         return rule ? { ...tr, rule: ruleRef(rule) } : withPre(tr);
       });
@@ -1289,6 +1319,9 @@ function fitBlocked(p, M, dead, fixedPlaced, t, rc) {
 // "Suppose suspect i stands on square x" (or "suppose the hidden fact is ..."): follow what that forces until
 // someone has nowhere left to go. When that needs one more case split, `branch` holds the cases.
 // cost: how long the story is (1000 = no dead end found).
+// (several people who lose the same squares for the same reason are told in one line: they count as one)
+const sameReason = (steps) => JSON.stringify(steps.map((st) => [st.tech, st.d, st.own, st.taken, st.lines, st.owner, st.cells]));
+const storyLines = (chain) => chain.filter((c) => !c.narrow).length + new Set(chain.filter((c) => c.narrow).map((c) => c.r + sameReason(c.steps))).size;
 function tryCase(p, placed, cand, M, hyp, depth, live = []) {
   const C = p.cols;
   const rc = (v) => [Math.floor(v / C), v % C];
@@ -1328,7 +1361,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     for (let k = chain.length - 1; k >= 0; k--) if (need.has(chain[k].j)) mentions(chain[k].steps).forEach((j) => need.add(j));
     out.chain = chain.filter((c) => need.has(c.j));
     addNarrows(out, t, fixedPlaced, start, fullChain, [...per.map((x) => [x.j, t.deadRound])], rc);
-    out.cost = out.chain.length + 1 + Math.max(0, per.length - 2);
+    out.cost = storyLines(out.chain) + 1 + Math.max(0, new Set(per.map((x) => sameReason(x.steps))).size - 2);
     return out;
   }
   if (t.dead >= 0) {
@@ -1342,7 +1375,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     out.chain = chain.filter((c) => need.has(c.j));
     if (!coll) addNarrows(out, t, fixedPlaced, start, fullChain, [[t.dead, t.deadRound]], rc);
     else addNarrows(out, t, fixedPlaced, start, fullChain, [], rc);
-    out.cost = out.chain.length + 1;
+    out.cost = storyLines(out.chain) + 1;
     return out;
   }
   // everybody is forced onto one square, yet that board breaks a clue that only shows once all stand
@@ -1498,7 +1531,9 @@ function narrowPass(out, t, fixedPlaced, start, fullChain, subjects, rc) {
     for (const v of ws) byRound.set(v.round, [...(byRound.get(v.round) || []), v]);
     return [...byRound].map(([r, list]) => {
       const goneNow = new Set(t.why[j].filter((v) => v.round <= r).map((v) => v.cell));
-      return { j, r, narrow: true, out: list.map((v) => rc(v.cell)), left: [...start[j]].filter((x) => !goneNow.has(x)).map(rc), steps: summarize(list, rc, t.why) };
+      // (nobody at all can stand there any more: "then nobody can be on ...")
+      const nobody = list.every((v) => start.every((s, q) => !s.has(v.cell) || t.why[q].some((u) => u.cell === v.cell && u.round <= r)));
+      return { j, r, narrow: true, nobody, out: list.map((v) => rc(v.cell)), left: [...start[j]].filter((x) => !goneNow.has(x)).map(rc), steps: summarize(list, rc, t.why) };
     });
   });
   // the people those lines mention, placed earlier in the story, are told as well
@@ -1526,6 +1561,7 @@ function unaryCells(p, i, M) {
 // Group the eliminations of one suspect into reasons (in the order they were found).
 function summarize(list, rc, whyAll = null) {
   const groups = new Map();
+  const musts = new Set(list.filter((w) => w.tech === 'demand' && w.must).map((w) => w.d));
   for (const w of list) {
     let key = w.tech;
     if (w.tech === 'block') key += w.j;
@@ -1537,7 +1573,7 @@ function summarize(list, rc, whyAll = null) {
     if (w.tech === 'role') key += w.role + (w.holders.length ? '+' : '-');
     if (w.tech === 'support' || w.tech === 'needed') key += `/${w.role || ''}/${w.company ? 'c' : ''}/${w.ci}`;
     if (w.tech === 'rowNeed' || w.tech === 'colNeed') key += w.line;
-    if (w.tech === 'demand') key += w.d;
+    if (w.tech === 'demand') key += w.d + (w.own && !musts.has(w.d) ? JSON.stringify([w.own, w.taken]) : '');
     if (w.tech === 'groupRows' || w.tech === 'groupCols') key += w.group.join('-');
     if (!groups.has(key)) groups.set(key, { ...w, cells: [], ...(w.others ? { others: [] } : {}), ...(w.holders ? { holders: [] } : {}) });
     const g = groups.get(key);

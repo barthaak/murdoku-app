@@ -1112,16 +1112,34 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       drawBoard();
     });
   }
+  // "then Vigor can't be on row 10, column 4 any more (why)": squares with each their own reason are told apart
+  function narrowLine(c, js) {
+    const none = c.nobody && js.length > 2 && c.out.length <= 3 && c.left.length > 3;
+    const who = none ? t('hNobody') : names(js);
+    const many = js.length > 1 && !none;
+    const why = reasons(c.steps, c.j);
+    if (c.left.length && c.left.length <= 3) return t('hThenOnlyMore', who, joinWith(c.left.map(sq), 'or'), why, many);
+    if (c.out.length > 3) return t('hThenNotN', who, c.out.length, why);
+    const per = new Map();
+    for (const cell of c.out) {
+      const w = reasons(c.steps.filter((st) => st.cells?.some(([r, k]) => r === cell[0] && k === cell[1])), c.j);
+      per.set(w, [...(per.get(w) || []), cell]);
+    }
+    if (per.size < 2) return t('hThenNot', who, joinWith(c.out.map(sq), 'or'), why, many);
+    return t('hThenNot', who, [...per].map(([w, cells]) => joinWith(cells.map(sq), 'or') + (w ? ` (${w})` : '')).join(t('hOrNot')), '', many);
+  }
   // "Suppose X stands on ... (or: suppose the bandit is ...): then Y can only go to ..., then Z has nowhere left"
   function story(tr) {
     // (narrow: a person who isn't placed yet but loses squares that a later step needs)
-    const lines = tr.chain.map((c) => {
-      if (!c.narrow) return t('hThen', nameOf(c.j), sq(c.cell), reasons(c.steps, c.j));
-      const why = reasons(c.steps, c.j);
-      if (c.left.length && c.left.length <= 3) return t('hThenOnlyMore', nameOf(c.j), joinWith(c.left.map(sq), 'or'), why);
-      if (c.out.length <= 3) return t('hThenNot', nameOf(c.j), joinWith(c.out.map(sq), 'or'), why);
-      return t('hThenNotN', nameOf(c.j), c.out.length, why);
-    });
+    const lines = [];
+    const same = new Map(); // (several people who lose the same squares for the same reason, right after each other: one line)
+    for (const c of tr.chain) {
+      if (!c.narrow) { lines.push(t('hThen', nameOf(c.j), sq(c.cell), reasons(c.steps, c.j))); same.clear(); continue; }
+      const text = (js) => narrowLine(c, js);
+      const k = text([]);
+      const g = same.get(k);
+      if (g) { g.js.push(c.j); lines[g.at] = text(g.js); } else { same.set(k, { at: lines.length, js: [c.j] }); lines.push(text([c.j])); }
+    }
     if (tr.dead?.selfClash) {
       // the hidden fact contradicts someone's own clue (together with the puzzle's rules), no board needed
       const j = tr.dead.j;
@@ -1154,7 +1172,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const had = tr.dead.had.length <= 3 ? joinWith(tr.dead.had.map(sq), 'or') : null;
       const why = reasons(tr.dead.steps, tr.dead.j);
       const fit = tr.dead.fit;
-      if (fit) {
+      if (tr.dead.j === tr.hyp?.i && !fit && why) lines.push(`<b>${t('hSelfStuck', why)}</b>`);
+      else if (fit) {
         const ls = sortLines(fit.lines);
         lines.push(`<b>${t('hFitBlocked', nameOf(tr.dead.j), nameOf(fit.owner), nameOf(fit.about), joinWith(ls.map(lineWord), 'or'), takenText(ls))}</b>`);
       } else lines.push(`<b>${each ? t('hNowhereEach', nameOf(tr.dead.j), each) : had ? t('hNowhere', nameOf(tr.dead.j), had, why) : t('hNowhere2', nameOf(tr.dead.j), why)}</b>`);
@@ -1314,7 +1333,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // "someone has to stand beside a pot, and only Alden still can: column 12 is taken by ..., and Berthild can't ..."
   function demandWhy(st, j) {
     const need = t('rDemand', demandWhat(st), st.min, demandQuote(st));
-    if (!st.must) return `${need}, ${st.who.length <= 3 ? t('rDemandFew', names(st.who), st.who.length > 1) : t('rDemandThen', nameOf(j), st.min)}`;
+    if (!st.must) {
+      const how = st.own ? [t('rDemandOwn', joinWith(sortLines(st.own).map(lineWord), 'and'), st.own.length > 1), ...(st.taken?.length && st.taken.length <= 4 ? [takenText(st.taken)] : [])] : [];
+      return `${need}, ${st.who.length <= 3 ? t('rDemandFew', names(st.who), st.who.length > 1) : t('rDemandThen', nameOf(j), st.min)}${how.length ? `: ${how.join(` ${t('and')} `)}` : ''}`;
+    }
     const why = st.taken.length && st.taken.length <= 4 ? [takenText(st.taken)] : [];
     // the people who could have done it, together when the reason is the same
     const groups = new Map();

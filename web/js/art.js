@@ -553,6 +553,7 @@ let plateSeq = 0;
 // cells: [[r,c],...] of one object. Returns an SVG covering the object's bounding box, or null (use the icon).
 export function objectShapeSvg(type, iconHint, cells) {
   const key = iconKey(iconHint) || iconKey(type);
+  if (key === 'sphinx' && cells?.length > 1) return sphinxSvg(cells);
   const st = PLATES[key];
   if (!st || !cells || cells.length < 2) return null;
   const r0 = Math.min(...cells.map((x) => x[0]));
@@ -574,6 +575,83 @@ export function objectShapeSvg(type, iconHint, cells) {
     <defs><clipPath id='${g.id}'>${rectsSvg(body)}</clipPath></defs>
     ${blob(body, st.side, 8)}${blob(body, st.top)}${grain}${st.decor ? st.decor(g) : ''}
   </svg>`;
+}
+
+// A sphinx over several squares, filling them as in the books: squares that stand upright show it from the front
+// (the striped royal headdress around the face, the chest, the front paws reaching forward), squares that lie
+// across show it from the side (lying lion's body, raised head, paws stretched out in front).
+let sphinxSeq = 0;
+function sphinxSvg(cells) {
+  const W = (Math.max(...cells.map((x) => x[1])) - Math.min(...cells.map((x) => x[1])) + 1) * 100;
+  const H = (Math.max(...cells.map((x) => x[0])) - Math.min(...cells.map((x) => x[0])) + 1) * 100;
+  const id = `sx${++sphinxSeq}`;
+  const S = `stroke='#3b2f29' stroke-width='3.5' stroke-linejoin='round' stroke-linecap='round'`;
+  const L = `stroke='#3b2f29' stroke-width='2.5' stroke-linecap='round' fill='none'`;
+  const stone = '#dcb877';
+  const dark = '#c29a55';
+  const blue = '#4f84c4';
+  const gold = '#f2d45c';
+  const m = 8;
+  const stripes = (x0, x1, y0, y1, n) => {
+    const d = [];
+    for (let k = 1; k < n; k++) { const y = y0 + ((y1 - y0) * k) / n; d.push(`M${x0} ${y}H${x1}`); }
+    return `<path d='${d.join('')}' stroke='${gold}' stroke-width='5' clip-path='url(#${id})'/>`;
+  };
+  // a face seen from the front (cx, cy: centre; r: half its width)
+  const face = (cx, cy, r) => `<ellipse cx='${cx}' cy='${cy}' rx='${r}' ry='${r * 1.25}' fill='${stone}' ${S}/>`
+    + `<path d='M${cx - r * 0.55} ${cy - r * 0.2}h${r * 0.35}M${cx + r * 0.2} ${cy - r * 0.2}h${r * 0.35}' ${L} stroke-width='4'/>`
+    + `<path d='M${cx} ${cy - r * 0.05}v${r * 0.45}h${-r * 0.15}M${cx - r * 0.28} ${cy + r * 0.72}h${r * 0.56}' ${L}/>`
+    + `<rect x='${cx - r * 0.16}' y='${cy + r * 1.2}' width='${r * 0.32}' height='${r * 0.55}' rx='${r * 0.1}' fill='${dark}' ${S}/>`;
+  let art;
+  if (H >= W) {
+    const cx = W / 2;
+    const hs = Math.min(W * 0.52, H * 0.4); // width of the headdress's top
+    const hy = m + hs * 0.55; // centre of the face
+    const lap = hy + hs * 0.95; // the headdress's lappets end on the chest
+    const py0 = Math.max(lap - hs * 0.15, H * 0.56); // the paws start
+    const pw = W * 0.3;
+    // chest and shoulders behind the head, down to the paws
+    const chest = `M${cx - W * 0.44} ${H - m} L${cx - W * 0.44} ${hy + hs * 0.6} Q${cx - W * 0.44} ${hy + hs * 0.25} ${cx - hs * 0.6} ${hy + hs * 0.2}`
+      + ` L${cx + hs * 0.6} ${hy + hs * 0.2} Q${cx + W * 0.44} ${hy + hs * 0.25} ${cx + W * 0.44} ${hy + hs * 0.6} L${cx + W * 0.44} ${H - m} Z`;
+    const paw = (x) => `<rect x='${x}' y='${py0}' width='${pw}' height='${H - m - py0}' rx='${pw * 0.45}' fill='${stone}' ${S}/>`
+      + `<path d='M${x + pw * 0.3} ${H - m - 2}v${-pw * 0.3}M${x + pw * 0.5} ${H - m - 2}v${-pw * 0.34}M${x + pw * 0.7} ${H - m - 2}v${-pw * 0.3}' ${L}/>`;
+    // the headdress: a rounded cap over the forehead, widening into lappets on both sides of the face
+    const nemes = `M${cx - hs * 0.42} ${hy - hs * 0.32} Q${cx} ${hy - hs * 0.78} ${cx + hs * 0.42} ${hy - hs * 0.32}`
+      + ` L${cx + hs * 0.7} ${lap} L${cx + hs * 0.3} ${lap} L${cx + hs * 0.3} ${hy + hs * 0.3}`
+      + ` L${cx - hs * 0.3} ${hy + hs * 0.3} L${cx - hs * 0.3} ${lap} L${cx - hs * 0.7} ${lap} Z`;
+    art = `<defs><clipPath id='${id}'><path d='${nemes}'/></clipPath></defs>`
+      + `<path d='${chest}' fill='${dark}' ${S}/>`
+      + `<path d='${nemes}' fill='${blue}'/>${stripes(cx - hs, cx + hs, hy - hs * 0.8, lap, 9)}<path d='${nemes}' fill='none' ${S}/>`
+      + face(cx, hy, hs * 0.28)
+      + `<path d='M${cx - hs * 0.3} ${hy - hs * 0.36}Q${cx} ${hy - hs * 0.5} ${cx + hs * 0.3} ${hy - hs * 0.36}' stroke='${gold}' stroke-width='6' fill='none'/>`
+      + `<circle cx='${cx}' cy='${hy - hs * 0.5}' r='${hs * 0.07}' fill='${gold}' ${S}/>`
+      + paw(cx - W * 0.44 + 2) + paw(cx + W * 0.44 - 2 - pw);
+  } else {
+    const g = H - m; // the ground
+    const hs = Math.min(H * 0.62, W * 0.3); // height of the head
+    const hx = W - m - hs * 0.95; // the head's back edge
+    // the lion's body: haunch at the back, the back line, the shoulder under the head
+    const body = `M${m + 4} ${g} C${m} ${g - H * 0.5} ${m + W * 0.1} ${g - H * 0.62} ${m + W * 0.22} ${g - H * 0.6}`
+      + ` L${hx + hs * 0.1} ${g - H * 0.55} L${hx + hs * 0.35} ${g} Z`;
+    const leg = `M${m + W * 0.16} ${g}c${-W * 0.02} ${-H * 0.3} ${W * 0.12} ${-H * 0.34} ${W * 0.16} ${-H * 0.1}`;
+    const tail = `M${m + 6} ${g - H * 0.35}c${W * 0.05} ${-H * 0.12} ${W * 0.12} ${H * 0.02} ${W * 0.1} ${H * 0.12}`;
+    const paws = `<rect x='${hx - hs * 0.1}' y='${g - H * 0.2}' width='${W - m - hx + hs * 0.1}' height='${H * 0.2}' rx='${H * 0.09}' fill='${stone}' ${S}/>`
+      + `<path d='M${W - m - H * 0.06} ${g - 3}v${-H * 0.08}M${W - m - H * 0.12} ${g - 3}v${-H * 0.08}' ${L}/>`;
+    // the head from the side: the headdress hanging behind it, the face looking ahead
+    const ht = g - H * 0.2 - hs * 1.2; // top of the head
+    const nemes = `M${hx} ${ht + hs * 0.25} Q${hx + hs * 0.35} ${ht - hs * 0.08} ${hx + hs * 0.72} ${ht + hs * 0.18}`
+      + ` L${hx + hs * 0.72} ${ht + hs * 0.75} L${hx + hs * 0.45} ${ht + hs * 0.75} L${hx + hs * 0.3} ${ht + hs * 1.35} L${hx - hs * 0.08} ${ht + hs * 1.35} Z`;
+    const profile = `M${hx + hs * 0.55} ${ht + hs * 0.2} L${hx + hs * 0.86} ${ht + hs * 0.3} L${hx + hs * 0.92} ${ht + hs * 0.55}`
+      + ` L${hx + hs * 1.0} ${ht + hs * 0.66} L${hx + hs * 0.9} ${ht + hs * 0.72} L${hx + hs * 0.88} ${ht + hs * 0.9} L${hx + hs * 0.55} ${ht + hs * 1.0} Z`;
+    art = `<defs><clipPath id='${id}'><path d='${nemes}'/></clipPath></defs>`
+      + `<path d='${tail}' ${S} fill='none'/><path d='${body}' fill='${stone}' ${S}/><path d='${leg}' ${L}/>`
+      + `<path d='${nemes}' fill='${blue}'/>${stripes(hx - hs, hx + hs, ht - hs * 0.1, ht + hs * 1.35, 8)}<path d='${nemes}' fill='none' ${S}/>`
+      + `<path d='${profile}' fill='${stone}' ${S}/>`
+      + `<circle cx='${hx + hs * 0.76}' cy='${ht + hs * 0.48}' r='${hs * 0.05}' fill='#3b2f29'/>`
+      + `<rect x='${hx + hs * 0.74}' y='${ht + hs * 1.0}' width='${hs * 0.12}' height='${hs * 0.28}' rx='${hs * 0.04}' fill='${dark}' ${S}/>`
+      + paws;
+  }
+  return `<svg class='plate' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none' aria-hidden='true'>${art}</svg>`;
 }
 
 // A door is drawn where the books draw it: in the wall, across the opening, not as a door panel filling the square.

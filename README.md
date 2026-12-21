@@ -21,7 +21,8 @@ met alleen puzzelbestanden. Die kun je zelf maken met je eigen puzzels (zie
 [docs/eigen-puzzelrepo.md](docs/eigen-puzzelrepo.md)), of je krijgt toegang tot die van iemand anders.
 
 > Murdoku Scanner is een **onofficiële** hulp-app, gemaakt door een liefhebber. Hij is niet gemaakt door en niet
-> verbonden aan de makers of de uitgever van Murdoku.
+> verbonden aan de makers of de uitgever van Murdoku, en niet door hen goedgekeurd. De naam Murdoku, de puzzels en
+> de teksten uit het boek zijn van hen. De MIT-licentie ([LICENSE](LICENSE)) geldt alleen voor de code in deze repo.
 
 <p align="center">
   <img src="docs/img/home.png" width="230" alt="Startscherm">

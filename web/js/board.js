@@ -228,6 +228,12 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
     const icon = objectIcon(o.type, o.icon, o.occupiable);
     d.innerHTML = shape || (o.cells.length > 1 ? fitIconSvg(icon, c1 - c0 + 1, r1 - r0 + 1) : icon);
     if (shape) d.classList.add('shaped');
+    else if (o.cells.length > 1) {
+      // a drawing over several squares keeps the margin of one square, not a margin of the whole object
+      d.classList.add('fit');
+      d.style.setProperty('--mx', `${12 / (c1 - c0 + 1)}%`);
+      d.style.setProperty('--my', `${12 / (r1 - r0 + 1)}%`);
+    }
     // words on the board only when the puzzle explicitly asks for it
     if (o.label && o.showLabel) d.innerHTML += `<span class="objlabel">${esc(o.label)}</span>`;
     d.title = o.label || o.type;

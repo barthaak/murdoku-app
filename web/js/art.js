@@ -373,8 +373,10 @@ export function fitIconSvg(markup, w, h) {
   const inner = markup.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
   const [x, y, bw, bh] = iconBox(markup);
   const turn = w !== h && (w > h) !== (bw > bh) && Math.abs(bw - bh) > bw * 0.15;
-  if (!turn) return `<svg viewBox='${x} ${y} ${bw} ${bh}' aria-hidden='true'>${inner}</svg>`;
-  return `<svg viewBox='0 0 ${bh} ${bw}' aria-hidden='true'><g transform='translate(${bh} 0) rotate(90) translate(${-x} ${-y})'>${inner}</g></svg>`;
+  // the drawing fills every square of the object, as a table does (a sphinx over 2×4 squares is 2×4 squares big),
+  // turned a quarter when that stretches it less
+  if (!turn) return `<svg viewBox='${x} ${y} ${bw} ${bh}' preserveAspectRatio='none' aria-hidden='true'>${inner}</svg>`;
+  return `<svg viewBox='0 0 ${bh} ${bw}' preserveAspectRatio='none' aria-hidden='true'><g transform='translate(${bh} 0) rotate(90) translate(${-x} ${-y})'>${inner}</g></svg>`;
 }
 
 export function hasIcon(word) {

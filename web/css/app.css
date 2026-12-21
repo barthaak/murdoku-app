@@ -239,6 +239,7 @@ body.dark .tool.active small { color: #1b1b1baa; }
 .obj svg { width: 88%; height: 88%; filter: drop-shadow(2px 3px 0 #0003); }
 .board.small .obj svg { filter: none; }
 .obj.shaped svg { width: 100%; height: 100%; }
+.obj.fit svg { width: calc(100% - var(--mx)); height: calc(100% - var(--my)); }
 .obj.doorway { z-index: 1; }
 .obj.doorway svg { width: 100%; height: 100%; filter: drop-shadow(1px 2px 0 #0003); }
 .obj .objlabel { position: absolute; bottom: 2%; background: #fbf6ea; border: 1.5px solid #3b2f29; border-radius: 4px; font-size: 10px; font-weight: 800; padding: 0 5px; text-transform: uppercase; }

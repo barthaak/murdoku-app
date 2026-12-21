@@ -2,7 +2,7 @@
 import { normalizePuzzle, compactPuzzle, carpetsToTerrain } from './model.js';
 import { buildBoard, esc, seatIcons, pieceHtml, markSquares } from './board.js';
 import { checkAsync, cancelCheck } from './analysis.js';
-import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor } from './art.js';
+import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor, spansSquares } from './art.js';
 import { t, getLang } from './i18n.js';
 import { h, toast, downloadText, avatarHtml, ic } from './ui.js';
 import { loadScanImages } from './storage.js';
@@ -134,6 +134,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
   redoBtn.addEventListener('click', redo);
   const onKey = (e) => {
     if (!el.isConnected) { document.removeEventListener('keydown', onKey); return; }
+    if (e.key === 'Escape' && selObj && !e.target.closest?.('input, textarea, select')) { selObj = null; renderBrushbar(); redraw(); return; }
     if (!(e.ctrlKey || e.metaKey) || e.target.closest?.('input, textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'y' || (e.shiftKey && k === 'z')) { e.preventDefault(); redo(); } else if (k === 'z') { e.preventDefault(); undo(); }
@@ -200,6 +201,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       const [r, c] = rc;
       const hit = objectAt(r, c, false);
       if (hit) {
+        painting.toggle = hit === selObj; // tapping the selected object again lets go of it (unless dragging from it)
         painting.obj = selObj = hit;
         painting.done.add(`${r},${c}`);
         brush.objType = hit.type;
@@ -220,6 +222,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
   const stop = () => {
     if (!painting) return;
     const edited = painting.edits > 0;
+    if (painting.toggle && !edited) { selObj = null; renderBrushbar(); }
     painting = null;
     if (edited) { changed(); renderTab(); } else redraw();
   };
@@ -275,9 +278,11 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       setChar(cp.terrainMap, r, c, ch);
     } else if (brush.mode === 'object') {
       cp.objects ||= [];
-      let o = painting.obj && cp.objects.includes(painting.obj) ? painting.obj : null;
-      // a square right next to the selected object of the same type extends it instead of making a new one
-      if (!o && selObj && cp.objects.includes(selObj) && selObj.type === brush.objType
+      const spans = spansSquares(brush.objType);
+      // one stroke = one bed or table; a chair, shrub or tree is one per square, also when painted side by side
+      let o = spans && painting.obj && cp.objects.includes(painting.obj) && spansSquares(painting.obj.type) ? painting.obj : null;
+      // tapping a square right next to the selected bed or table (same kind) makes it bigger
+      if (!o && spans && painting.edits === 1 && selObj && cp.objects.includes(selObj) && selObj.type === brush.objType
         && selObj.cells.some(([rr, cc]) => Math.abs(rr - r) + Math.abs(cc - c) === 1)) o = painting.obj = selObj;
       removeObjectAt(r, c, false); // a special square (task) stays under the object
       if (!o) {
@@ -287,7 +292,9 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       }
       if (!cp.objects.includes(o)) cp.objects.push(o); // its last square was just taken over by itself
       o.cells.push([r, c]);
-      selObj = o;
+      // what covers several squares stays selected while it is being made; a one-square thing is done at once
+      selObj = spans ? o : null;
+      if (!spans) painting.obj = null;
     } else if (brush.mode === 'mark') {
       const label = brush.markLabel;
       if (!label) return;
@@ -391,7 +398,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       const icon = (ty) => `<span class="oic">${objectIcon(ty, null, true)}</span>`;
       opts = `<div class="osel ${selObj ? 'on' : ''}">${selObj
         ? `<b>${icon(selObj.type)}${esc(objName(selObj.type))}</b><small>${t('objSelected', selObj.cells.length)}</small>
-           <button class="btn small odel">🗑 ${t('remove')}</button><button class="iconbtn ounsel" title="✕">${ic('close')}</button>`
+           <button class="btn small odel">🗑 ${t('remove')}</button><button class="btn small ounsel">✕ ${t('objDeselect')}</button>`
         : `<small>${t('objNone')}</small>`}</div>
         <div class="chips">${types.map((ty) => `<button class="chip ochip ${brush.objType === ty ? 'on' : ''}" data-ty="${esc(ty)}">${icon(ty)}${esc(objName(ty))}</button>`).join('')}
           <select class="omore"><option value="">+ ${t('otherType')}</option>${OBJECT_TYPES.filter((ty) => !types.includes(ty)).map((ty) => [ty, objName(ty)]).sort((a, b) => a[1].localeCompare(b[1])).map(([ty, n]) => `<option value="${ty}">${esc(n)}</option>`).join('')}</select></div>

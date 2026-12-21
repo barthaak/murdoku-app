@@ -379,6 +379,16 @@ export function fitIconSvg(markup, w, h) {
   return `<svg viewBox='0 0 ${bh} ${bw}' preserveAspectRatio='none' aria-hidden='true'><g transform='translate(${bh} 0) rotate(90) translate(${-x} ${-y})'>${inner}</g></svg>`;
 }
 
+// Objects that are one thing over several squares (a bed, a table, a sphinx): squares painted in one stroke join
+// one object. Everything else (a chair, a shrub, a tree) is one thing per square, also side by side.
+const SPANNING = new Set(['bed', 'sofa', 'bench', 'bookshelf', 'cabinet', 'piano', 'bath', 'stove', 'oven', 'wagon', 'raft',
+  'sarcophagus', 'coffin', 'sphinx', 'hammock', 'car', 'workbench', 'well', 'mammoth', 'boat', 'ship', 'canoe', 'cart',
+  'carriage', 'train', 'tent', 'counter', 'desk', 'bar', 'altar', 'stand', 'wheel', 'pool', 'fountain', 'bridge']);
+export function spansSquares(type, iconHint) {
+  const key = iconKey(iconHint) || iconKey(type) || String(type || '').toLowerCase();
+  return key !== 'armchair' && (SPANNING.has(key) || key in PLATES);
+}
+
 export function hasIcon(word) {
   return !!iconKey(word);
 }

@@ -18,9 +18,25 @@ export function seatIcons(p) {
   return out;
 }
 const seatHtml = (icon) => (icon ? `<span class="seat">${icon}</span>` : '');
-// a placed person: portrait, first letter, and what they stand on
-export function pieceHtml(avatar, letter, seat) {
-  return `${avatar}<span class="pletter">${esc(letter)}</span>${seatHtml(seat)}`;
+// The special squares (task squares, Anubis and Ra squares…): a person on one covers it, so the piece keeps it in
+// sight: a frame in the square's colour, and its symbol as the badge (unless an object there has the badge).
+// "r,c" -> { color, icon }.
+export function markSquares(p) {
+  const out = new Map();
+  for (const o of p.objects || []) {
+    if (o.type !== 'mark' || !o.cells?.length) continue;
+    const icon = o.icon && hasIcon(o.icon) ? objectIcon(o.icon, o.icon, true) : null;
+    for (const [r, c] of o.cells) out.set(`${r},${c}`, { color: o.color || '#e08a2c', icon, label: o.label || '' });
+  }
+  return out;
+}
+// does the piece on this square carry a badge (top right)? (area labels make way for it)
+export const hasBadge = (seat, mark) => !!(seat || mark?.icon);
+// a placed person: portrait, first letter, what they stand on, and the special square under them
+export function pieceHtml(avatar, letter, seat, mark) {
+  const frame = mark ? `<span class="pmark" style="--mark:${esc(mark.color)}" title="${esc(mark.label)}"></span>` : '';
+  const badge = seat ? seatHtml(seat) : mark?.icon ? `<span class="seat mseat" style="--mark:${esc(mark.color)}">${mark.icon}</span>` : '';
+  return `${avatar}${frame}<span class="pletter">${esc(letter)}</span>${badge}`;
 }
 
 // Builds the static part of a board (terrain, walls, objects, labels) into `el`.

@@ -1,5 +1,5 @@
 // The play screen: mirrors the murdoku.com player (select suspect, tap = note, hold = place, X tool, undo, hint, submit).
-import { buildBoard, clueHtml, esc, seatIcons, pieceHtml } from './board.js';
+import { buildBoard, clueHtml, esc, seatIcons, pieceHtml, markSquares, hasBadge } from './board.js';
 import { checkPlacement, murdererOf, cellAt } from './solver.js';
 import { analyseAsync, hintAsync } from './analysis.js';
 import { labelCell } from './model.js';
@@ -123,6 +123,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const timerEl = el.querySelector('.timer');
   let cellEls = [];
   const seats = seatIcons(p); // what a placed person can stand on, shown on their piece
+  const markSq = markSquares(p); // and the special square they stand on
 
   // computer / landscape: the board fits the middle column in width AND height (a tall puzzle such as 7×9 would
   // otherwise need scrolling). Phones and upright tablets keep their own layout from the CSS.
@@ -501,7 +502,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   let avoidKey = '';
   function refresh() {
     // area labels make way for the letters (and the badges, if any) of the people on the board
-    const pieces = prog.placed.filter(Boolean).map(([r, c]) => [r, c, seats.has(key(r, c))]);
+    const pieces = prog.placed.filter(Boolean).map(([r, c]) => [r, c, hasBadge(seats.get(key(r, c)), markSq.get(key(r, c)))]);
     const nowKey = pieces.map(String).join('|');
     if (nowKey !== avoidKey) { avoidKey = nowKey; boardEl.__avoid = pieces; boardEl.__relabel?.(); }
     for (let r = 0; r < p.rows; r++)
@@ -512,7 +513,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         const pieceEl = d.querySelector('.piece');
         if (at >= 0) {
           const s = p.suspects[at];
-          pieceEl.innerHTML = pieceHtml(avatarHtml(s, at, 'onboard'), s.name[0], seats.get(k));
+          pieceEl.innerHTML = pieceHtml(avatarHtml(s, at, 'onboard'), s.name[0], seats.get(k), markSq.get(k));
           d.classList.add('has-piece');
         } else {
           pieceEl.innerHTML = '';

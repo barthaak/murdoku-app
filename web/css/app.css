@@ -713,6 +713,10 @@ body.dark .g-hint { background: #3a2f17; color: #f3e3bf; }
 .via-pick .opt:has(input:checked) { background: #3a86ff14; border-color: #3a86ff; }
 .via-pick .remember { margin-top: .3rem; }
 .chform .sub { margin: 0 0 .4rem 2rem; }
+.chform .curtag { font-size: .7rem; vertical-align: middle; background: #3a86ff; color: #fff; border-color: #3a86ff; }
+.chform .currules { margin: .2rem 0 .5rem; padding-left: 1.1rem; font-size: .88rem; }
+.chform .currules li { margin: .15rem 0; }
+.chform .newphoto { margin-top: .4rem; }
 .chform .thumbs { justify-content: flex-start; }
 .chform .thumb img { max-width: 120px; max-height: 100px; }
 /* the chapter folder in the game and editor header */

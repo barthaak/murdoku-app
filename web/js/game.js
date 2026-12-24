@@ -368,7 +368,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const snapshot = () => JSON.stringify({ ...prog, elapsed: undefined, started: undefined });
   // every input of the player goes through here: the first one starts the clock (and makes the puzzle "busy")
   function pushUndo() {
-    if (!prog.started) { prog.started = true; last = performance.now(); }
+    if (!prog.started) { clock.tick(); prog.started = true; } // (tick first: the time before this input doesn't count)
     undoStack.push(snapshot());
     if (undoStack.length > 200) undoStack.shift();
     redoStack.length = 0;

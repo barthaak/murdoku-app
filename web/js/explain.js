@@ -971,6 +971,8 @@ let lostAsLines = false;
 let roundCap = Infinity;
 // how long a hint may get (in lines to read, see readLength) before a smaller step is given instead
 const LONG_READ = 14;
+// a story about one square that is longer than this only when there is no shorter step of any kind (see shorterStep)
+const LONG_SQUARE = 5;
 // and how long when it settles somebody at once: that is worth some more reading
 const LONG_SETTLE = 24;
 // only stories that go through the few ways a clue can still be met (see helperSplits): short, and quick to find
@@ -1157,8 +1159,9 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // When someone not placed yet takes that row or column: reason from what the player has on the board (the people
   // placed, the crosses and notes that are right) and first tell why that person has to stand there.
   const solCells = new Set(sol.map((q) => q[0] * C0 + q[1]));
+  const viaSeen = new Map(); // (the same reasoning for every square of one person: done once)
   const viaOthers = (i, x) => {
-    const narrowed = new Set();
+    let narrowed = new Set();
     const start = p.suspects.map((s, j) => {
       if (placed[j]) return new Set([placed[j][0] * C0 + placed[j][1]]);
       const own = unaryCells(p, j, M).map(([r, c]) => r * C0 + c).filter((y) => !excluded[j].has(y));
@@ -1169,7 +1172,15 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (set.length < own.length) narrowed.add(j);
       return new Set(set);
     });
-    const r2 = propagate(p, placed, start, M);
+    const vk = `${i}/${unaryCells(p, i, M).some(([r, c]) => r * C0 + c === x) && !excluded[i].has(x) ? '' : x}`;
+    if (!viaSeen.has(vk)) {
+      const cap = roundCap;
+      roundCap = 2; // (only what follows in one round counts below, and then who stands in whose row or column)
+      viaSeen.set(vk, { r2: propagate(p, placed, start, M), narrowed });
+      roundCap = cap;
+    }
+    const { r2 } = viaSeen.get(vk);
+    narrowed = viaSeen.get(vk).narrowed;
     const mine = r2.why[i].filter((w) => w.cell === x);
     if (!mine.length) return null;
     // someone counts as known when placed, or when their square follows from the start in one round
@@ -1293,7 +1304,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   const evident = p.suspects.map((s, j) => (placed[j] ? new Set([placed[j][0] * C + placed[j][1]])
     : new Set(unaryCells(p, j, M).map(([r, c]) => r * C + c).filter((x) => !blockedByPlaced(x) && !excluded[j].has(x) && (!xs.has(x) || solCells.has(x))))));
   // (toNote: only about people the player has no notes for, see noteFact)
-  const generals = (toNote = false) => {
+  // (low: any rule that clears two squares or more, for when the alternative is a long story about a single one)
+  const generals = (toNote = false, low = false) => {
     const until = Date.now() + BUDGET * 0.5;
     const list = [];
     const areaOf = (x) => cellAt(p, ...rc(x)).r;
@@ -1303,10 +1315,10 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const off = g.out.filter(([j, r, c]) => counts(j, r * C + c));
       const n = off.length;
       // (a rule about several people at once is worth it sooner: it saves a hint for each of them)
-      if (n < (toNote || new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
+      if (n < (low ? 2 : toNote || new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
       // (many squares count, but a line of thought that is easy to follow counts more)
       const gain = n / Math.max(2, read) ** 1.5;
-      if (gain >= 0.3) list.push({ kind: 'general', ...g, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
+      if (gain >= 0.3 || low) list.push({ kind: 'general', ...g, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
     };
     // a. an area that is full: everybody who does not fit in any more, together
     const now = propagate(p, placed, evident, M);
@@ -1493,6 +1505,27 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   const T1 = Date.now();
   if (!someoneReady) sweep(T1 + BUDGET * 0.4, [0]);
   splitMax = 8;
+  // A long story about one square is the last resort: first a smaller general rule about the notes, then (instead of a
+  // really long one: the player's own notes come first) an easy rule or a short story about somebody not noted. Such a
+  // step is remembered, so the long story gets shorter or isn't needed any more. Gives a hint, or { i, trials }.
+  const shorterStep = (length) => {
+    if (length <= LONG_SQUARE) return null;
+    const easy = (list) => list.filter((g) => g.score <= length / 2).sort((a, b) => a.score - b.score || b.count - a.count)[0];
+    const rule = easy(generals(false, true));
+    if (rule || !strict || length <= LONG_SQUARE + 3) return rule || null;
+    const was = swept;
+    strict = false;
+    const fact = easy(generals(false, true));
+    if (fact) return fact;
+    swept = null;
+    sweep(Date.now() + BUDGET * 0.6, [0]);
+    splitMax = 8;
+    const short = swept;
+    swept = was;
+    if (short && Math.min(...short.trials.map((tr) => tr.read)) <= length / 2) return short;
+    strict = true;
+    return null;
+  };
   const noteHints = [];
   // (a rule check is quick, but with a hundred notes on the board they add up: bounded together)
   const glanceUntil = Date.now() + BUDGET * 0.3;
@@ -1669,7 +1702,14 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     }
   }
   options.sort((a, b) => a.score - b.score);
-  if (bestNote && (!options.length || options[0].score >= 1000 || bestNote.score <= options[0].score)) return bestNote;
+  if (bestNote && (!options.length || options[0].score >= 1000 || bestNote.score <= options[0].score)) {
+    const step = bestNote.wrong.every((w) => w.trial) ? shorterStep(Math.min(...bestNote.wrong.map((w) => (w.trial.read ??= readLength(w.trial))))) : null;
+    if (step?.kind) return step;
+    if (!step) return bestNote;
+    const trials = step.trials.sort((a, b) => a.read - b.read).filter((tr, q, l) => q < 6 && tr.read <= l[0].read + 1).map(withPre);
+    const out = trials.map((tr) => tr.cell);
+    return { kind: 'exclude', i: step.i, options: shown(step.i), out, drop: out.filter(([r, c]) => noted1(step.i, r * C + c)), trials, score: step.score };
+  }
   // the simplest story first: a hint shows one of them, not all
   // (squares the player still has open first: a story about a square they already crossed tells them nothing)
   const openFirst = (o, tr) => (o.i !== undefined && tr.cell && !isOpen(o.i, tr.cell[0] * C + tr.cell[1]) ? 1 : 0);
@@ -1755,6 +1795,10 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const fact = noteFact() || (Math.min(...pick.trials.map((tr) => tr.read)) > 8 ? noteFew() : null);
       if (fact) return fact;
     }
+    const least0 = pick ? Math.min(...pick.trials.map((tr) => (tr.read ??= readLength(tr)))) : 0;
+    const step = shorterStep(least0);
+    if (step?.kind) return step;
+    if (step) { pick = step; own = false; toward = null; }
     if (pick) {
       // (a square a rule of the puzzle already rules out at a glance gets that rule as its reason, not the story)
       // (only the plain ones: a long story next to a short one makes the whole hint long; it comes later, if still needed)

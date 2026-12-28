@@ -887,6 +887,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       mark(h.wrong.map((w) => w.cell), 'gone');
       return `<p>${t('hNotesWrong2', who, h.wrong.length)}</p>`;
     }
+    if (h.kind === 'exclude' && !h.drop.length) { // (nothing noted there: nothing "falls away")
+      mark(h.out);
+      return `<p>${t('hFact2Ex', who, sqs(h.out))}</p>`;
+    }
     if (h.kind === 'exclude') {
       mark(h.options.filter(([r, c]) => !h.out.some(([a, b]) => a === r && b === c)));
       mark(h.out, 'gone');
@@ -1020,8 +1024,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       // nobody can be placed yet: a smaller step that holds up, a few squares of one person ruled out
       lookAt();
       if (L === 1) {
-        body = `<p>${t('hLookExclude', who, h.out.length)}</p>`;
-        mark(h.options);
+        body = `<p>${h.drop.length ? t('hLookExclude', who, h.out.length) : t('hFact1Ex', who)}</p>`;
+        if (h.drop.length) mark(h.options);
       } else {
         // (several squares that go wrong for one and the same reason: that reason once, for all of them)
         const same = new Map();
@@ -1038,8 +1042,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
           const taken = l.some((x) => x.tr.dead.steps.length > x.rest.length) ? ` ${t('hSameTaken', nameOf(tr.dead.j), who)}` : '';
           return `${t('hNotHereAny', who, sqs(l.map((x) => x.tr.cell)))}<ul class="story"><li>${t('hSameWhy', nameOf(tr.dead.j), reasons(rest, tr.dead.j))}${taken}</li></ul>`;
         });
-        body = `<p>${t('hExcludeIntro', who, h.out.length)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}${remember(h)}`;
-        mark(h.out, 'gone');
+        body = `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}${remember(h)}`;
+        mark(h.out, h.drop.length ? 'gone' : undefined);
         // from now on the hints build on this
         const have = prog.known?.['#out'] || [];
         const add = h.out.map(([r, c]) => [i, r, c]).filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));

@@ -3,7 +3,7 @@ import { buildBoard, clueHtml, esc, seatIcons, pieceHtml, markSquares, hasBadge 
 import { checkPlacement, murdererOf, cellAt } from './solver.js';
 import { analyseAsync, hintAsync } from './analysis.js';
 import { labelCell } from './model.js';
-import { fromPage } from './explain.js';
+import { fromPage, readLength } from './explain.js';
 import { loadProgress, saveProgress, clearProgress, isStale, layoutSig, hasStarted, loadUndo, saveUndo, clearUndo } from './storage.js';
 import { playClock } from './play-clock.js';
 import { t, getLang } from './i18n.js';
@@ -823,7 +823,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const hasMid = (h) => (h.kind === 'mistake' && h.what === 'placed') || h.kind === 'notes' || h.kind === 'exclude' || (h.kind === 'general' && h.rule !== 'plain')
     || (h.kind === 'trial' && !!(h.trials?.[0]?.dead || h.trials?.[0]?.branch))
     || ((h.kind === 'fact' || h.kind === 'narrow') && !!h.trials?.[0]);
-  const maxLevel = (h) => ((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude' || h.kind === 'general' ? 2 : 3) + (hasMid(h) ? 1 : 0);
+  const maxLevel = (h) => ((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude' || h.kind === 'general' ? 2 : 3) + (hasMid(h) ? 1 : 0) + Math.max(0, pagesOf(h).length - 1);
   // what the player has learned about hidden facts: { key: [possible values] } (named areas count too)
   const knowledge = () => {
     const k = { ...(prog.known || {}) };
@@ -833,6 +833,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   function learn(key, values) {
     prog.known = { ...(prog.known || {}), [key]: values };
     persist();
+  }
+  // (the squares of one person that a hint ruled out)
+  function learnOut(h) {
+    const have = prog.known?.['#out'] || [];
+    const add = h.out.map(([r, c]) => [h.i, r, c]).filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
+    if (add.length) learn('#out', [...have, ...add]);
   }
   // the squares the player noted per suspect, and their own crosses
   const playerMarks = () => {
@@ -945,8 +951,21 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     };
     // (with the step in between, the steps after it are the old ones one later)
     const mid = hasMid(h);
-    const L = mid && level > 2 ? level - 1 : level;
-    if (mid && level === 2) body = midText(h, i, who);
+    // (a long line of thought takes several steps, a few lines each: `page` is the one to show now, if it is one of them)
+    const pages = pagesOf(h);
+    const l0 = mid && level > 2 ? level - 1 : level;
+    const page = pages.length && !(mid && level === 2) && l0 >= 2 && l0 < 2 + pages.length ? l0 - 2 : -1;
+    const L = pages.length && l0 >= 2 + pages.length ? l0 - pages.length + 1 : l0;
+    if (page >= 0) {
+      const pg = pages[page];
+      const last = page === pages.length - 1;
+      const lead = page ? '' : h.kind === 'exclude' ? `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p>` : h.kind === 'trial' ? `<p>${t('hTryOne', who, h.options.length)}</p>` : '';
+      body = `<p class="muted">${t('hWalkAt', page + 1, pages.length)}${pg.crumbs.length ? ` ${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}` : ''}</p>${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : ''}${!last && toAnswer ? `<p><button class="btn small hskip">${t('hShowAnswer')}</button></p>` : ''}`;
+      mark(pg.crumbs.map((x) => x.cell).filter(Boolean));
+      mark(pg.cells, 'gone');
+      if (last && h.kind === 'exclude') learnOut(h);
+      if (!last) foot = `${back}<button class="btn small primary hmore">${t('hWalkNext')}</button>`;
+    } else if (mid && level === 2) body = midText(h, i, who);
     else if (h.kind === 'mistake') {
       if (h.what === 'placed') {
         if (L === 1) body = `<p>${t('hPlacedWrong1')}</p>`;
@@ -1046,9 +1065,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         body = `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}${remember(h)}`;
         mark(h.out, h.drop.length ? 'gone' : undefined);
         // from now on the hints build on this
-        const have = prog.known?.['#out'] || [];
-        const add = h.out.map(([r, c]) => [i, r, c]).filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
-        if (add.length) learn('#out', [...have, ...add]);
+        learnOut(h);
       }
     } else if (h.kind === 'deduce') {
       // the reason that rules out a square the player still thinks is possible (not crossed, and noted if they made notes)
@@ -1115,11 +1132,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       }
     }
     // back / next / close in the head, which never scrolls away; only the text below scrolls
-    paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="dots">${Array.from({ length: top }, (_, x) => `<i class="${x < level ? 'on' : ''}${x + 1 <= seen ? ' seen' : ''}" data-l="${x + 1}"></i>`).join('')}</span>
+    paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="dots">${top > 6 ? `${level}/${top}` : Array.from({ length: top }, (_, x) => `<i class="${x < level ? 'on' : ''}${x + 1 <= seen ? ' seen' : ''}" data-l="${x + 1}"></i>`).join('')}</span>
       <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div>
       <div class="g-hint-body">${quoteOnce(body)}</div>`);
     hintEl.querySelector('.hclose').addEventListener('click', closeHint);
     hintEl.querySelector('.hmore')?.addEventListener('click', () => hint(true));
+    hintEl.querySelector('.hskip')?.addEventListener('click', () => goLevel(top));
     hintEl.querySelector('.hback')?.addEventListener('click', () => goLevel(level - 1));
     hintEl.querySelectorAll('.dots i.seen').forEach((d) => d.addEventListener('click', () => goLevel(+d.dataset.l)));
     // swipe right: the step before; swipe left: the next step already seen
@@ -1287,6 +1305,76 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   }
   // "Suppose X stands on ... (or: suppose the bandit is ...): then Y can only go to ..., then Z has nowhere left"
   function story(tr) {
+    const { first, head, lines } = storyParts(tr);
+    return `${first}${head}<ul>${lines.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+  }
+  // A LONG line of thought in steps: first what follows and where it splits, then every possibility on its own, so there
+  // are never more than a few lines to read at once. Every page: { items, cells, crumbs (what is supposed by then) }.
+  const PAGE = 9; // (lines, see readLength)
+  const LONG_HINT = 14;
+  function walk(tr, crumbs) {
+    const read = readLength(tr);
+    const cells = tr.hyp.cell ? [tr.hyp.cell] : [];
+    if (read <= PAGE) return [{ items: [story(tr)], cells, crumbs, read }];
+    const { first, head, lines } = storyParts(tr);
+    const split = tr.branch && !(tr.branch.key && tr.branch.cases.length > 4); // (that many possibilities are folded away)
+    const own = split ? lines.slice(0, -1) : lines;
+    const list = (l) => `<ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+    const here = [...crumbs, { cell: tr.hyp.cell, text: tr.hyp.key ? factShort(factOf(tr.hyp.key), tr.hyp.value) : t('hWhoAt', nameOf(tr.hyp.i), sq(tr.hyp.cell)) }];
+    if (split) own.push(splitLine(tr.branch));
+    // (what follows, a few lines per page; the steps in front of a dead end count by their reasons)
+    const weight = own.map((x, q) => (split && q === own.length - 1 ? 1 : 1 + Math.max(0, x.replace(/<[^>]+>/g, '').length - 150) / 110));
+    const parts = [[]];
+    let sum = 0;
+    own.forEach((x, q) => {
+      if (sum && sum + weight[q] > PAGE - 2) { parts.push([]); sum = 0; }
+      parts[parts.length - 1].push(x);
+      sum += weight[q];
+    });
+    parts.forEach((l, q) => { if (q < parts.length - 1) l[l.length - 1] = l[l.length - 1].replace(/;\s*$/, ' …'); });
+    const pages = parts.map((l, q) => ({ items: q ? l : [`${first}${head}${list(l)}`], cells, crumbs: q ? here : crumbs, solo: true }));
+    if (!split) return pages;
+    const sub = pack(tr.branch.cases.flatMap((c) => walk(c, here)));
+    const end = sub[sub.length - 1];
+    end.items = [...end.items, `<b>${tr.hyp.key ? t('hWalkSoFact') : t('hWalkSo', nameOf(tr.hyp.i), sq(tr.hyp.cell))}</b>`];
+    end.solo = true;
+    return [...pages, ...sub];
+  }
+  // short ones after each other share a page
+  function pack(pages) {
+    const out = [];
+    for (const pg of pages) {
+      const prev = out[out.length - 1];
+      if (prev && !prev.solo && !pg.solo && prev.crumbs.length === pg.crumbs.length && prev.read + pg.read <= PAGE) {
+        prev.items = [...prev.items, ...pg.items];
+        prev.cells = [...prev.cells, ...pg.cells];
+        prev.read += pg.read;
+      } else out.push({ ...pg });
+    }
+    return out;
+  }
+  // where a story splits: who can still be where, without the reasons (those come one by one)
+  function splitLine(b) {
+    if (b.key) return t('hWalkFact', factQuestion(factOf(b.key), b.cases.map((c) => c.hyp.value)));
+    const per = new Map();
+    for (const c of b.cases) per.set(c.hyp.i, [...(per.get(c.hyp.i) || []), c.hyp.cell]);
+    const who = joinWith([...per].map(([q, cells]) => t('hWhoAt', nameOf(q), sqs(cells))), 'or');
+    return b.help ? t('hWalkHelp', partRef(b.j, b.help.ci), who, b.help.role ? roleOf(b.help.role) : '') : t('hWalkCell', nameOf(b.j), sqs(b.cases.map((c) => c.hyp.cell)), b.cases.length);
+  }
+  const factShort = (f, v) => (f.kind === 'role' ? t('hWalkRole', valueText(f, v), roleName(f)) : `${areaRef(f)} = ${valueText(f, v)}`);
+  const pageCache = new WeakMap();
+  function pagesOf(h) {
+    const own = h.kind === 'mistake' ? (h.trial ? [h.trial] : []) : h.kind === 'notes' ? (h.wrong.length === 1 && h.wrong[0].trial ? [h.wrong[0].trial] : []) : ['trial', 'fact', 'narrow', 'exclude'].includes(h.kind) ? (h.trials || []) : [];
+    const good = own.filter((tr) => tr.rule || tr.dead || tr.branch);
+    if (!good.length || good.length < own.length) return [];
+    if (good.reduce((s, tr) => s + (tr.rule ? 1 : readLength(tr)), 0) <= LONG_HINT) return [];
+    if (!pageCache.has(h)) {
+      const pages = pack(good.flatMap((tr) => (tr.rule ? [{ items: [ruleWhy(nameOf(h.i), sq(tr.cell), tr.rule)], cells: [tr.cell], crumbs: [], read: 1 }] : walk(tr, []))));
+      pageCache.set(h, pages.length > 1 ? pages : []);
+    }
+    return pageCache.get(h);
+  }
+  function storyParts(tr) {
     // (narrow: a person who isn't placed yet but loses squares that a later step needs)
     const lines = [];
     const same = new Map(); // (several people who lose the same squares for the same reason, right after each other: one line)
@@ -1398,7 +1486,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const pre = (tr.pre || []).map((v) => (v.steps.length ? t('hMustWhy', nameOf(v.j), sq(v.cell), reasons(v.steps, v.j))
       : t(v.from === 'earlier' ? 'hMustEarlier' : mustClue(v.j), nameOf(v.j), sq(v.cell))));
     const first = pre.length ? `${t('hKnowFirst')}<ul>${pre.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
-    return `${first}${head}<ul>${lines.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+    return { first, head, lines };
   }
   // "Giselle has nowhere left": per square its own reason ("lies in Fabian's column", "Hank has to stand there"),
   // where each reason is about one square; null when that can't be told square by square

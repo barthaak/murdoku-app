@@ -1559,6 +1559,21 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     strict = true;
     return null;
   };
+  // and when there is no such step without a split: one with a split ("look at Vester, on each of his squares it goes
+  // wrong"), as long as that fits in one hint. Only instead of a story that doesn't.
+  const deepStep = (length) => {
+    if (length <= LONG_READ) return null;
+    const was = [swept, strict];
+    swept = null;
+    strict = false;
+    sweep(Date.now() + BUDGET, [1], 6);
+    splitMax = 8;
+    const found = swept;
+    [swept, strict] = was;
+    if (!found || Math.min(...found.trials.map((tr) => tr.read)) > Math.min(Math.max(LONG_READ, length / 2), length - 3)) return null;
+    strict = false;
+    return found;
+  };
   // such a step as a hint of its own: the squares with the shortest stories, a handful at most
   const stepHint = (step) => {
     if (step.kind) return step;
@@ -1746,6 +1761,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const step = bestNote.wrong.every((w) => w.trial) ? shorterStep(Math.min(...bestNote.wrong.map((w) => (w.trial.read ??= readLength(w.trial))))) : null;
     return step ? stepHint(step) : bestNote;
   }
+  const size = (trials) => trials.reduce((s, tr) => s + (tr.read ??= readLength(tr)), 0);
   // the same for a hint that settles somebody or a hidden fact, but takes a whole page to do so
   {
     const told = options.length && options[0].score < 1000 ? (options[0].trials || options[0].refuted || []) : [];
@@ -1771,6 +1787,15 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const step = longest > LONG_SQUARE + 3 || total > LONG_READ ? shorterStep(length, saves((len) => total + 2 - len))
       || (total > LONG_SETTLE ? shorterStep(length, saves((len) => total - len / 2)) : null) || (total > LONG_SETTLE * 2 ? shorterStep(length) : null) : null;
     if (step) return stepHint(step);
+    // (several possibilities for a hidden fact: the shortest of them now, the others in the next hint)
+    if (options.length && options[0].fact && told.length > 1 && total > LONG_SETTLE) {
+      let sum = 0;
+      const part = [...told].sort((a, b) => a.read - b.read).filter((tr, q) => (sum += tr.read) <= LONG_READ || q === 0);
+      if (part.length < told.length) return narrowed(options[0].fact, part, size(part));
+    }
+    // (a story of two or three screens is shown in steps, see walk in game.js; this is for the endless ones)
+    const deep = longest > LONG_SETTLE ? deepStep(longest) : null;
+    if (deep) return stepHint(deep);
   }
   // the simplest story first: a hint shows one of them, not all
   // (squares the player still has open first: a story about a square they already crossed tells them nothing)
@@ -1781,7 +1806,6 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // game remembers them (K['#out']), so the next hint builds on it, and a hard puzzle is solved in explained steps.
   // The same when settling somebody takes a whole page to read ("each of these 9 squares, each with its own cases")
   // while a small step would do: a few short hints are easier to follow than one endless one.
-  const size = (trials) => trials.reduce((s, tr) => s + (tr.read ??= readLength(tr)), 0);
   const unsettled = !options.length || (options[0].kind === 'trial' && options[0].score >= 1000);
   const tooLong = !unsettled && !!options[0].trials && size(options[0].trials) > LONG_SETTLE;
   // (a hidden fact with a long list of possibilities that go wrong: the plainest of them now, the rest in a next hint)
@@ -1860,7 +1884,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const least0 = pick ? Math.min(...pick.trials.map((tr) => (tr.read ??= readLength(tr)))) : 0;
     const step = shorterStep(least0);
     if (step?.kind) return step;
-    if (step) { pick = step; own = false; toward = null; }
+    const deep = step ? null : deepStep(least0);
+    if (step || deep) { pick = step || deep; own = false; toward = null; }
     if (pick) {
       // (a square a rule of the puzzle already rules out at a glance gets that rule as its reason, not the story)
       // (only the plain ones: a long story next to a short one makes the whole hint long; it comes later, if still needed)
@@ -1983,7 +2008,7 @@ function storyUses(trials) {
 
 // How long a story is to read: its lines, plus every further reason, and every reason why a helper can't be there
 // ("Brianna can't be on ... any more: ..."), in the steps of each line.
-function readLength(tr) {
+export function readLength(tr) {
   const steps = (list) => (list || []).reduce((s, st) => s + 0.5 + 0.5 * new Set((st.asides || []).map((a) => a.j + sameReason(a.steps))).size, -0.5);
   const own = (tr.chain || []).reduce((s, c) => s + Math.max(0, steps(c.steps)), 0) + Math.max(0, steps(tr.dead?.steps));
   return (tr.branch ? (tr.chain?.length || 0) + 2 + tr.branch.cases.reduce((s, c) => s + readLength(c), 0) : tr.cost) + own;

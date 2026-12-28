@@ -999,7 +999,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         mark(h.options);
       } else {
         const items = h.trials.map((tr) => (tr.rule ? ruleWhy(who, sq(tr.cell), tr.rule) : `${t('hNotHereTry', who, sq(tr.cell))}<ul class="story"><li>${story(tr)}</li></ul>`));
-        body = `<p>${t('hExcludeIntro', who, h.out.length)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+        body = `<p>${t('hExcludeIntro', who, h.out.length)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}`;
         mark(h.out, 'gone');
         // from now on the hints build on this
         const have = prog.known?.['#out'] || [];
@@ -1318,6 +1318,18 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const nmd = r?.name || prog.names?.[id];
     return nmd ? `<b>${esc(nmd)}</b>` : t('thatArea');
   };
+  // "there is no room left in the hall for Harry: Georgia was there with a bandit (her clue), and a bandit was with
+  // exactly one other person (the rule). Harry is no bandit, so that would make three": every part with where it is said
+  function fullWhy(st, i) {
+    const there = [...st.who.map(nameOf), ...(st.extra ? [t(st.extraRole ? 'rFullRole' : 'rFullOther', st.extra, st.extraRole ? roleOf(st.extraRole) : '')] : [])];
+    const because = st.extra ? t('rFullBecause', partRef(st.extraBy, st.extraCi)) : '';
+    const limit = st.limJ === victimIdx && st.limCi == null ? t('rFullVictim', nameOf(victimIdx))
+      // (the bandit is one of the people named: say first that there is one)
+      : (st.limRole && st.limNeed && !(st.extra && st.extraBy === st.limNeed.j) ? t('rFullWith', nameOf(st.limNeed.j), roleOf(st.limRole), partRef(st.limNeed.j, st.limNeed.ci)) : '')
+        + t('rFullLimit', st.limRole ? t('rFullRole', 1, roleOf(st.limRole)) : nameOf(st.limJ) + (st.limAs ? t('rFullAs', roleOf(st.limAs)) : ''), st.lim) + t('rFullBecause', partRef(st.limBy, st.limCi));
+    const none = !st.over && st.extraRole ? t('rFullNot', nameOf(i), roleOf(st.extraRole)) : '';
+    return t(st.over ? 'rFullOver' : 'rFull', regName(st.reg), nameOf(i), joinWith(there, 'and') + because, limit, st.who.length + st.extra > 1, none, st.who.length + st.extra + (st.over ? 0 : 1));
+  }
   // why the others who could have helped can't any more: "(Francesca can't be on 4,9 any more: ...)"
   function asidesText(st) {
     if (!st.asides?.length) return '';
@@ -1411,6 +1423,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         case 'alone': r = st.sure === false ? t('rAloneArea', nameOf(st.owner), regName(st.reg)) + asidesText(st) : t('rAloneIn', nameOf(st.owner), regName(st.reg)); break;
         case 'taken': r = t('rTaken', nameOf(st.owner), nameOf(st.other), regName(st.reg), st.sure); break;
         case 'victim': r = t('rVictim', nameOf(victimIdx)); break;
+        case 'full': r = fullWhy(st, j); break;
         case 'victimMate': r = t('rVictimMate', nameOf(victimIdx)); break;
         case 'murderer': r = t('rMurderer', nameOf(j), nameOf(victimIdx)); break;
         case 'rowNeed': r = t('rRowNeed', nameOf(j), st.line + 1); break;
@@ -1436,6 +1449,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       case 'onlyOne': return t('hLookOnly', nameOf(key.owner), who);
       case 'alone': return t('hLookAlone', nameOf(key.owner), who);
       case 'taken': return t('hLookTaken', who, nameOf(key.other));
+      case 'full': return t('hLookFull', regName(key.reg), who);
       case 'victim': case 'victimMate': case 'murderer': return t('hLookVictim', nameOf(victimIdx), who);
       case 'rowNeed': return t('hLookRow', key.line + 1);
       case 'colNeed': return t('hLookCol', key.line + 1);
@@ -1499,6 +1513,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         case 'onlyOne': return t('hOnly1', nameOf(st.owner), q(st.owner), who);
         case 'pair': return (st.owner === i ? t('hPair1', who, q(i), nameOf(st.other)) : t('hPairOther1', nameOf(st.owner), q(st.owner))) + needText(st.need);
         case 'clash': return t('hClash1', nameOf(st.owner), q(st.owner), names(st.others));
+        case 'full': return `${fullWhy(st, i)}.`;
         case 'demand': return `${demandWhy(st, i)}.`;
         case 'support': case 'needed': return `${supportWhy(st, i)}${asidesText(st)}.`;
         case 'role': return `${t(st.holders.length ? 'rRoleTaken' : 'rRoleNone', ...(st.holders.length ? [names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1] : [roleOf(st.role)]))}.`;
@@ -1517,6 +1532,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       case 'alone': return st.sure === false ? `${t('rAloneArea', nameOf(st.owner), regName(st.reg))}: ${t('hAloneSo', who, m)}` : t('hAlone', nameOf(st.owner), who);
       case 'taken': return t('hTaken', who, m, t('rTaken', who, nameOf(st.other), regName(st.reg), st.sure));
       case 'victim': return t('hVictim', nameOf(victimIdx), m);
+      case 'full': return t('hSupport', who, m, fullWhy(st, i));
       case 'victimMate': return t('hVictimMate', nameOf(victimIdx), m);
       case 'murderer': return t('hMurderer', who, nameOf(victimIdx));
       case 'rowNeed': return t('hRowNeed', st.line + 1, who);

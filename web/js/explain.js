@@ -1245,6 +1245,13 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // so a square left out of it is ruled out already ("Goruk: one of these") and a story about it tells them nothing.
   const fullList = (i) => notes[i]?.size >= 1 && notes[i].has(solIdx(i));
   const isOpen = (i, x) => !xs.has(x) && (fullList(i) ? notes[i].has(x) : !notes[i]?.size || notes[i].has(x) || !notedAt.has(x));
+  // What a hint may call "ruled out": only squares the player really noted for that person. Somebody without notes is
+  // somebody they have not looked at yet: who knows where they think that person can be, so there is nothing to cross
+  // off ("25 squares fall away for Viggo" says nothing to a player who noted none of them). Only when nothing else is
+  // left (strict = false), or without a single note on the board, such a step is told, as a fact to remember.
+  let strict = notedAt.size > 0;
+  const canDrop = (i, x) => (strict ? !xs.has(x) && !!notes[i]?.has(x) : isOpen(i, x));
+  const noted1 = (i, x) => !xs.has(x) && !!notes[i]?.has(x);
   // a quick sweep over everybody's squares (people with the fewest first) for squares that go wrong at once: the
   // fallback when nobody can be settled, done before the deep searches can use up the time
   let swept = null;
@@ -1257,7 +1264,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         if (Date.now() > until) break;
         const got = [];
         for (const x of cand[i]) {
-          if (x === solIdx(i) || !isOpen(i, x)) continue;
+          if (x === solIdx(i) || !canDrop(i, x)) continue;
           if (Date.now() > until) break;
           const tr = tryCase(p, placed, known, M, { i, x }, depth, live);
           if (tr.cost < 1000) got.push(tr);
@@ -1289,16 +1296,15 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const list = [];
     const areaOf = (x) => cellAt(p, ...rc(x)).r;
     const sound = (out) => out.every(([j, r, c]) => r !== sol[j][0] || c !== sol[j][1]);
-    // (only squares the player still has open; and with notes on the board, what matters is what they noted)
-    const counts = (j, x) => isOpen(j, x) && (!notes[j]?.size || notes[j].has(x));
+    const counts = (j, x) => canDrop(j, x);
     const add = (g, read) => {
-      // (someone the player made no notes for, while others have them: worth less, there is nothing to cross off)
-      const n = g.out.filter(([j, r, c]) => counts(j, r * C + c)).reduce((s, [j]) => s + (notedAt.size && !notes[j]?.size ? 0.3 : 1), 0);
+      const off = g.out.filter(([j, r, c]) => counts(j, r * C + c));
+      const n = off.length;
       // (a rule about several people at once is worth it sooner: it saves a hint for each of them)
-      if (n < (new Set(g.out.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
+      if (n < (new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
       // (many squares count, but a line of thought that is easy to follow counts more)
       const gain = n / Math.max(2, read) ** 1.5;
-      if (gain >= 0.3) list.push({ kind: 'general', ...g, count: n, score: read, gain });
+      if (gain >= 0.3) list.push({ kind: 'general', ...g, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
     };
     // a. an area that is full: everybody who does not fit in any more, together
     const now = propagate(p, placed, evident, M);
@@ -1326,7 +1332,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         const [r, c] = rc(x);
         const how = at.map((y) => { const b = rc(y); return b[0] === r ? 'row' : b[1] === c ? 'col' : alone && areaOf(y) === areaOf(x) ? 'area' : null; });
         if (how.includes(null)) continue;
-        const who = todo.filter((j) => j !== q && evident[j].has(x) && isOpen(j, x));
+        const who = todo.filter((j) => j !== q && evident[j].has(x) && canDrop(j, x));
         if (!who.length) continue;
         cells.push({ cell: rc(x), how, who });
         for (const j of who) out.push([j, r, c]);
@@ -1342,7 +1348,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     lostAsLines = true;
     // (the most promising first, and no further once nothing left can clear more than what was found: on a slow phone
     // the time would otherwise be gone before the best rule is reached)
-    const worth = (i, cells) => cells.filter((x) => counts(i, x)).length * (notedAt.size && !notes[i]?.size ? 0.3 : 1);
+    const worth = (i, cells) => cells.filter((x) => counts(i, x)).length;
     const beaten = (n) => list.some((g) => g.gain >= n / 2 ** 1.5);
     const later = []; // (long lines of thought: perhaps shorter when cut short, tried after all the others)
     const study = (i, { area, cells, outside }, caps, whole) => {
@@ -1385,7 +1391,39 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
           if (tr.dead) tr.dead.steps = drop1(tr.dead.steps);
           if (tr.steps) tr.steps = drop1(tr.steps);
         }
-        const others = [...tr.chain, ...(tr.dead?.steps || tr.steps || []).map((s) => ({ steps: [s] }))];
+        // (full, and whoever is there can't be the one a clue asks for: that is the whole reason. "Gaia needs a bandit
+        // there, but apart from her only Viggo is, and he can't be that")
+        const j0 = tr.dead?.j;
+        if (j0 != null && tr.dead.had) for (const f of all.filter((s) => !s.extra && s.reg === area)) {
+          const there = [...new Set([...f.who, ...(outside ? [] : [i])])];
+          if (!there.includes(j0)) continue;
+          const fails = needsOf(p, M, rulesFor(p, M))[j0].find(({ k }) => {
+            const role = k.role ? (p.roles || []).find((r) => norm(r.id) === norm(k.role)) : null;
+            const open = role && isHiddenRole(role) && M['@' + norm(role.id)] === undefined;
+            const sub = { ...M, '@self': j0 };
+            const need = k.min != null ? k.min : k.n;
+            const from = [...evident[j0]].filter((y) => j0 !== i || cells.includes(y));
+            return need > 0 && p.suspects.every((s, j) => {
+              if (j === j0 || (open && roleSure['@' + norm(role.id)]?.no.has(j))) return true;
+              const spots = j === i ? cells : [...evident[j]].filter((z) => there.includes(j) || areaOf(z) !== area);
+              return !spots.some((z) => from.some((y) => {
+                const a = rc(y);
+                const b = rc(z);
+                if (a[0] === b[0] || a[1] === b[1]) return false;
+                const pos = Array(p.suspects.length).fill(null);
+                pos[j0] = a;
+                pos[j] = b;
+                return (!role || open || evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)) && (!k.test || evalConstraint(p, k.test, j, pos, sub));
+              }));
+            });
+          });
+          if (!fails) continue;
+          tr.chain = tr.chain.filter((c) => c.steps.some((s) => s.tech === 'full')).map((c) => ({ ...c, steps: c.steps.filter((s) => s.tech === 'full') }));
+          if (!tr.chain.length) tr.chain = [{ j: j0, narrow: true, out: [], left: [], steps: [f] }];
+          tr.dead = { ...tr.dead, steps: [], lacks: { owner: j0, ci: fails.ci ?? null, role: fails.k.role || null, who: there.filter((j) => j !== j0) } };
+          break;
+        }
+        const others = [...tr.chain, ...(tr.dead?.lacks ? [{ steps: [{ tech: 'support' }] }] : []), ...(tr.dead?.steps || tr.steps || []).map((s) => ({ steps: [s] }))];
         const rest = others.filter((c) => c.steps.some((s) => s.tech !== 'full'));
         const read = rest.reduce((s, c) => s + 1 + 0.5 * (c.steps.filter((q) => q.tech !== 'full').length - 1), 0)
           + 2 * new Set(others.flatMap((c) => c.steps.filter((s) => s.tech === 'full').map((s) => `${s.reg}/${s.who}`))).size + (tr.dead?.per?.length || 0)
@@ -1633,7 +1671,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     let toward = null; // (whom this small step helps to settle)
     if (tooLong && options[0].kind === 'trial') {
       const o = options[0];
-      const got = o.trials.filter((tr) => tr.cost < 1000 && tr.cell && isOpen(o.i, tr.cell[0] * C + tr.cell[1]));
+      const got = o.trials.filter((tr) => tr.cost < 1000 && tr.cell && canDrop(o.i, tr.cell[0] * C + tr.cell[1]));
       const least = Math.min(...got.map((tr) => tr.read));
       if (got.length && (!quick || least <= Math.max(LONG_READ, quick.rank))) { pick = { i: o.i, trials: got, score: least }; own = true; }
     }
@@ -1652,7 +1690,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     for (const o of pick ? [] : options) {
       if (o.kind !== 'trial') continue;
       // only squares the player still has open: ruling out what they already ruled out is no step
-      const got = o.trials.filter((tr) => tr.cost < 1000 && tr.cell && isOpen(o.i, tr.cell[0] * C + tr.cell[1]));
+      const got = o.trials.filter((tr) => tr.cost < 1000 && tr.cell && canDrop(o.i, tr.cell[0] * C + tr.cell[1]));
       if (!got.length) continue;
       const score = Math.min(...got.map((tr) => tr.cost)) - got.length / 10;
       if (!pick || score < pick.score) pick = { i: o.i, trials: got, score };
@@ -1674,6 +1712,15 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (!swept) sweep(stopAt, [1], 8);
       splitMax = 8;
       pick = swept;
+      // (nothing about the notes at all: then a step about someone without notes, rather than a hint without a reason)
+      if (!pick && unsettled && strict) {
+        strict = false;
+        const [fact] = generals();
+        if (fact) return fact;
+        sweep(Date.now() + BUDGET, [0, 1]);
+        splitMax = 8;
+        pick = swept;
+      }
     }
     if (pick) {
       // (a square a rule of the puzzle already rules out at a glance gets that rule as its reason, not the story)
@@ -1692,7 +1739,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         const rule = ruleClash(p, placed, pick.i, tr.cell[0] * C + tr.cell[1]);
         return rule ? { ...tr, rule: ruleRef(rule) } : withPre(tr);
       });
-      return { kind: 'exclude', i: pick.i, options: shown(pick.i), out: trials.map((tr) => tr.cell), trials, score: pick.score, ...(toward !== null && toward !== pick.i ? { toward } : {}) };
+      return { kind: 'exclude', i: pick.i, options: shown(pick.i), out: trials.map((tr) => tr.cell), drop: trials.map((tr) => tr.cell).filter(([r, c]) => noted1(pick.i, r * C + c)), trials, score: pick.score, ...(toward !== null && toward !== pick.i ? { toward } : {}) };
     }
   }
   if (options.length) return options[0];

@@ -894,8 +894,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     if (h.kind === 'general') {
       mark(generalStays(h));
-      mark(h.out.map(([, r, c]) => [r, c]), 'gone');
-      return `<p>${h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
+      mark(h.drop.map(([, r, c]) => [r, c]), 'gone');
+      if (!h.drop.length) return `<p>${h.rule === 'area' ? (h.left.length ? t('hFact2Some', who, generalArea(h), h.outside) : t('hFact2', who, generalArea(h), h.outside)) : h.rule === 'full' ? t('hFact2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hFact2Blocks', nameOf(h.q), sqs(h.out.map(([, r, c]) => [r, c]).filter(([r, c], q, a) => a.findIndex((b) => b[0] === r && b[1] === c) === q)))}</p>`;
+      return `<p>${h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.drop.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
     }
     const tr = h.trials[0];
     if (h.kind === 'trial') {
@@ -1010,7 +1011,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       } else {
         body = generalText(h);
         mark(generalStays(h));
-        mark(h.out.map(([, r, c]) => [r, c]), 'gone');
+        mark(h.drop.map(([, r, c]) => [r, c]), 'gone');
         const have = prog.known?.['#out'] || [];
         const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
         if (add.length) learn('#out', [...have, ...add]);
@@ -1022,8 +1023,22 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         body = `<p>${t('hLookExclude', who, h.out.length)}</p>`;
         mark(h.options);
       } else {
-        const items = h.trials.map((tr) => (tr.rule ? ruleWhy(who, sq(tr.cell), tr.rule) : `${t('hNotHereTry', who, sq(tr.cell))}<ul class="story"><li>${story(tr)}</li></ul>`));
-        body = `<p>${t('hExcludeIntro', who, h.out.length)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}`;
+        // (several squares that go wrong for one and the same reason: that reason once, for all of them)
+        const same = new Map();
+        for (const tr of h.trials) {
+          const d = tr.dead;
+          const rest = !tr.rule && !tr.branch && !tr.chain?.length && d?.had && d.other === undefined && !d.fit ? (d.steps || []).filter((st) => st.tech !== 'block') : [];
+          const k = rest.length ? `${d.j}|${reasons(rest, d.j)}` : `only ${sq(tr.cell)}`;
+          same.set(k, [...(same.get(k) || []), { tr, rest }]);
+        }
+        const items = [...same.values()].map((l) => {
+          const { tr, rest } = l[0];
+          if (tr.rule) return ruleWhy(who, sq(tr.cell), tr.rule);
+          if (l.length === 1) return `${t('hNotHereTry', who, sq(tr.cell))}<ul class="story"><li>${story(tr)}</li></ul>`;
+          const taken = l.some((x) => x.tr.dead.steps.length > x.rest.length) ? ` ${t('hSameTaken', nameOf(tr.dead.j), who)}` : '';
+          return `${t('hNotHereAny', who, sqs(l.map((x) => x.tr.cell)))}<ul class="story"><li>${t('hSameWhy', nameOf(tr.dead.j), reasons(rest, tr.dead.j))}${taken}</li></ul>`;
+        });
+        body = `<p>${t('hExcludeIntro', who, h.out.length)}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}${remember(h)}`;
         mark(h.out, 'gone');
         // from now on the hints build on this
         const have = prog.known?.['#out'] || [];
@@ -1192,7 +1207,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const own = c.narrow ? c.out.filter(([r, k]) => rest.some((st) => st.cells?.some((q) => q[0] === r && q[1] === k))) : null;
       lines.push(c.narrow ? narrowLine({ ...c, steps: rest, out: own.length ? own : c.out }, [c.j]) : t('hThen', nameOf(c.j), sq(c.cell), reasons(rest, c.j)));
     }
-    if (tr.dead) {
+    if (tr.dead?.lacks) {
+      const l = tr.dead.lacks;
+      lines.push(t('hGenLacks', partRef(l.owner, l.ci), l.role ? roleOf(l.role) : '', nameOf(l.owner), joinWith(l.who.map(nameOf), 'and'), l.who.length > 1));
+    } else if (tr.dead) {
       full(end);
       // (the last line as in any other story, without what was said above)
       const strip = (steps) => (steps || []).filter((st) => st.tech !== 'full' || st.over);
@@ -1206,10 +1224,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     return lines.map((x) => { const s = x.trim().replace(/[;.]\s*((?:<\/[^>]+>)*)$/, '$1'); return `${s.replace(/^((?:<[^>]+>|\s)*)(.)/, (m, tags, c) => tags + c.toUpperCase())}.`; });
   }
+  // (nothing noted for them: nothing to cross off, but good to know)
+  const remember = (h) => (h.drop.length ? '' : `<p class="muted">${t('hRemember')}</p>`);
   function generalText(h) {
     if (h.rule === 'full') {
-      const who = names([...new Set(h.out.map((o) => o[0]))]);
-      return `<p>${fullLine(h.step, -1)}.</p><p><b>${t('hGenFullSo', who, regName(h.reg))}</b></p>`;
+      const who = names([...new Set((h.drop.length ? h.drop : h.out).map((o) => o[0]))]);
+      return `<p>${fullLine(h.step, -1)}.</p><p><b>${h.drop.length ? t('hGenFullSo', who, regName(h.reg)) : t('hFactFullSo', who, regName(h.reg))}</b></p>${remember(h)}`;
     }
     if (h.rule === 'blocks') {
       const items = h.cells.map((x) => {
@@ -1237,7 +1257,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     } else lines = areaLines(h);
     const so = !h.left.length ? t(h.outside ? 'hGenMustIn' : 'hGenNotIn', who, generalArea(h))
       : t('hGenOnly', who, regName(h.reg), sqs(h.left), h.outside, h.left.length > 6 ? h.left.length : 0);
-    return `<p>${t('hGenSuppose', who, generalArea(h), h.outside)}</p><ul class="story">${lines.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${so}</b> ${t('hGenGone', h.out.length)}</p>`;
+    return `<p>${t('hGenSuppose', who, generalArea(h), h.outside)}</p><ul class="story">${lines.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${so}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
   }
   // "then Vigor can't be on row 10, column 4 any more (why)": squares with each their own reason are told apart
   function narrowLine(c, js) {

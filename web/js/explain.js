@@ -1627,7 +1627,12 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // (several notes that all fall to one demand of the page: "only Alden can still do it" is told once, as a step)
   const oneDemand = bestNote && bestNote.wrong.length > 1 && cand[bestNote.i].size === 1
     && bestNote.wrong.every((w) => w.steps?.length === 1 && w.steps[0].tech === 'demand' && w.steps[0].must && w.steps[0].d === bestNote.wrong[0].steps[0].d);
-  if (bestNote && !oneDemand && bestNote.wrong.every((w) => !w.trial)) return bestNote;
+  if (bestNote && !oneDemand && bestNote.wrong.every((w) => !w.trial)) {
+    // (a general rule goes first when it clears a lot more notes, at least twice as many, for little extra reading:
+    // eight notes at once are worth more than a short word about two)
+    const n = bestNote.wrong.length;
+    return generals().find((g) => g.drop.length >= Math.max(2 * n, n + 4) && g.score - n <= (g.drop.length - n) / 2) || bestNote;
+  }
 
   // "Someone has to stand beside a pot, and only Alden still can" says all about the squares that are not beside a
   // pot: whatever else rules those out is left out of the story.

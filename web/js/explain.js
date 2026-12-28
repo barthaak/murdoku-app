@@ -994,6 +994,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   roundCap = Infinity;
   splitMax = 8;
   for (const [j, r, c] of K['#out'] || []) if (excluded[j] && !placed[j]) excluded[j].add(r * C0 + c);
+  const asked = K['#asked'] || []; // (people an earlier hint already said to note: not asked again)
   K = Object.fromEntries(Object.entries(K).filter(([k]) => !k.startsWith('#')));
   const notes = (marks.notes || []).map((list) => new Set((list || []).map(([r, c]) => r * C0 + c)));
   const xs = new Set((marks.xs || []).map(([r, c]) => r * C0 + c));
@@ -1291,7 +1292,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // placed, the crosses that are right and what earlier hints ruled out; so nothing worked out in silence is used.
   const evident = p.suspects.map((s, j) => (placed[j] ? new Set([placed[j][0] * C + placed[j][1]])
     : new Set(unaryCells(p, j, M).map(([r, c]) => r * C + c).filter((x) => !blockedByPlaced(x) && !excluded[j].has(x) && (!xs.has(x) || solCells.has(x))))));
-  const generals = () => {
+  // (toNote: only about people the player has no notes for, see noteFact)
+  const generals = (toNote = false) => {
     const until = Date.now() + BUDGET * 0.5;
     const list = [];
     const areaOf = (x) => cellAt(p, ...rc(x)).r;
@@ -1301,7 +1303,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const off = g.out.filter(([j, r, c]) => counts(j, r * C + c));
       const n = off.length;
       // (a rule about several people at once is worth it sooner: it saves a hint for each of them)
-      if (n < (new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
+      if (n < (toNote || new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
       // (many squares count, but a line of thought that is easy to follow counts more)
       const gain = n / Math.max(2, read) ** 1.5;
       if (gain >= 0.3) list.push({ kind: 'general', ...g, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
@@ -1349,7 +1351,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     // (the most promising first, and no further once nothing left can clear more than what was found: on a slow phone
     // the time would otherwise be gone before the best rule is reached)
     const worth = (i, cells) => cells.filter((x) => counts(i, x)).length;
-    const beaten = (n) => list.some((g) => g.gain >= n / 2 ** 1.5);
+    const beaten = (n) => !toNote && list.some((g) => g.gain >= n / 2 ** 1.5);
     const later = []; // (long lines of thought: perhaps shorter when cut short, tried after all the others)
     const study = (i, { area, cells, outside }, caps, whole) => {
         // (the whole line of thought, and also cut short after a few steps: "he has to be beside the piano then" may
@@ -1441,7 +1443,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         if (cap < Infinity && tr.dead) break;
         }
     };
-    const people = todo.map((i) => ({ i, n: worth(i, [...evident[i]]) })).sort((a, b) => b.n - a.n);
+    const people = todo.filter((i) => !toNote || (!notes[i]?.size && evident[i].size <= 50))
+      .map((i) => ({ i, n: worth(i, [...evident[i]]) })).sort((a, b) => (toNote ? a.n - b.n : b.n - a.n));
     for (const { i, n } of people) {
       if (beaten(n)) break;
       const per = new Map();
@@ -1458,6 +1461,29 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     for (const { i, g } of later) if (!beaten(worth(i, g.cells))) study(i, g, [1, 2, 3, 4], null);
     lostAsLines = false;
     return list.sort((a, b) => b.gain - a.gain);
+  };
+  // "Note where Albert can be, but not in the bar, because ...": about someone the player has no notes for yet. Nothing
+  // falls away, but it is a next step: once noted, the hints can build on it. Only with an easy rule, and when few
+  // enough squares are left to be worth noting.
+  const NOTE_MAX = 20;
+  const noteFact = () => {
+    const was = strict;
+    strict = false;
+    const list = generals(true).filter((g) => g.rule === 'area' && g.score <= 5).map((g) => {
+      const off = new Set(g.out.map(([, r, c]) => r * C + c));
+      return { ...g, note: true, stay: [...evident[g.i]].filter((x) => !off.has(x)).map(rc) };
+    }).filter((g) => g.stay.length > 1 && g.stay.length <= NOTE_MAX);
+    strict = was;
+    return list.sort((a, b) => a.stay.length + 2 * a.score - (b.stay.length + 2 * b.score))[0] || null;
+  };
+  // "Emilia has only three squares left: note her there." Nothing new, but a better next step than a long story about
+  // somebody else while such a person isn't noted at all.
+  const noteFew = () => {
+    const [i] = todo.filter((j) => !notes[j]?.size && !asked.includes(j) && evident[j].size > 1 && evident[j].size <= 8)
+      .sort((a, b) => evident[a].size - evident[b].size);
+    if (i === undefined) return null;
+    const stay = [...evident[i]].map(rc);
+    return { kind: 'general', rule: 'plain', note: true, i, out: [], drop: [], left: stay, stay, count: 0, score: 1 };
   };
   // The shortest story without any split ("suppose Katrijn is there: then nobody can be in the chapel any more"), looked
   // for first: it takes little time, while the searches below can use up all of it on a big puzzle. It is the hint only
@@ -1609,8 +1635,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     .map((o) => (o.trials || o.refuted || []).reduce((s, tr) => s + (tr.read ??= readLength(tr)), 0)));
   if (settles > 8) {
     const t = Date.now();
-    const [general] = generals();
-    if (general && (settles > LONG_SETTLE || general.count >= 8)) return general;
+    const general = (!strict && noteFact()) || generals()[0];
+    if (general && (settles > LONG_SETTLE || general.count >= 8 || general.note)) return general;
     // (what this search took is not taken from the ones below)
     T0 += Date.now() - t;
     stopAt += Date.now() - t;
@@ -1699,6 +1725,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     // still nothing to explain: rather think a little longer than give a hint without a reason (rare: only when
     // the quick searches all came back empty; also before settling for a hint of a whole page)
     if (!pick) {
+      const fact = strict && unsettled ? noteFact() || noteFew() : null;
+      if (fact) return fact;
       stopAt = Date.now() + BUDGET * 2;
       // first the same kind of story one step longer ("... Brianna, and then she needs a bandit in row 7 as well")
       helpOnly = true;
@@ -1715,12 +1743,17 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       // (nothing about the notes at all: then a step about someone without notes, rather than a hint without a reason)
       if (!pick && unsettled && strict) {
         strict = false;
-        const [fact] = generals();
-        if (fact) return fact;
+        const [known1] = generals();
+        if (known1) return known1;
         sweep(Date.now() + BUDGET, [0, 1]);
         splitMax = 8;
         pick = swept;
       }
+    }
+    // (a long story about one of the few notes there are, while there is an easy rule about someone not noted yet)
+    if (strict && pick && Math.min(...pick.trials.map((tr) => (tr.read ??= readLength(tr)))) > 3) {
+      const fact = noteFact() || (Math.min(...pick.trials.map((tr) => tr.read)) > 8 ? noteFew() : null);
+      if (fact) return fact;
     }
     if (pick) {
       // (a square a rule of the puzzle already rules out at a glance gets that rule as its reason, not the story)

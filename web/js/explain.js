@@ -250,6 +250,31 @@ function subsets(list, k, start = 0, cur = [], out = []) {
 
 // Narrow the candidates until nothing changes. `start`: optional starting candidates (array of Sets of cell index).
 // Returns { cand, why, singleRound, singleCell, unary, dead, deadRound } where why[i] lists the eliminations of i.
+const atLeastOne = (k) => k && (k.min != null ? k.min : k.n) >= 1;
+const needsOf = (p, M, rules) => p.suspects.map((s, i) => [
+  ...rules[i].flatMap((r) => (residual(p, M, r, i) || []).map(asCount).filter(atLeastOne).map((k) => ({ k, ci: srcOf.get(r) }))),
+  ...openRoleNeeds(p, M, i),
+]);
+// "with a bandit who is beside the piano" while it is still open who the bandits are: rulesFor leaves such a clue out,
+// but whoever it is, someone who may be a bandit has to be able to get there.
+const openNeedCache = new WeakMap();
+function openRoleNeeds(p, M, i) {
+  let byM = openNeedCache.get(p);
+  if (!byM) openNeedCache.set(p, (byM = new Map()));
+  const mk = `${i}/${JSON.stringify(M)}`;
+  if (byM.has(mk)) return byM.get(mk);
+  const out = [];
+  const walk = (k, ci) => {
+    if (k?.type === 'all') { for (const c of k.of || []) walk(c, ci); return; }
+    if (k?.type !== 'count' || !k.role || !atLeastOne(k) || M['@' + norm(k.role)] !== undefined) return;
+    const def = (p.roles || []).find((r) => norm(r.id) === norm(k.role));
+    if (def && isHiddenRole(def) && usable(p, k.test, M)) out.push({ k, ci });
+  };
+  (p.suspects[i].constraints || []).forEach(walk);
+  byM.set(mk, out);
+  return out;
+}
+
 function propagate(p, placed, start, M, live = []) {
   const n = p.suspects.length;
   const C = p.cols;
@@ -276,8 +301,7 @@ function propagate(p, placed, start, M, live = []) {
   }
   // per person: the counts their rules demand of other people ("at least one bandit with me"), as far as the
   // hidden facts in M tell which parts of their rules apply
-  const needs = p.suspects.map((s, i) => rules[i].flatMap((r) => (residual(p, M, r, i) || []).map(asCount)
-    .filter((k) => k && (k.min != null ? k.min : k.n) >= 1).map((k) => ({ k, ci: srcOf.get(r) }))));
+  const needs = needsOf(p, M, rules);
   // per person: "above every knight" and the like, with the people it is about
   const each = p.suspects.map((s, i) => rules[i].filter((r) => !r._rule && needsAll(r)).flatMap((r) => residual(p, M, r, i) || [])
     .map((k) => ({ k, js: forbidsEach(p, k, i, M) })).filter((e) => e.js?.length));
@@ -418,6 +442,7 @@ function propagate(p, placed, start, M, live = []) {
         // can j, on square y, make i's clue true with i on square x?
         const memos = [];
         const helps = (x, j, y) => {
+          if (roleOpen && roleSure['@' + norm(role.id)]?.no.has(j)) return false; // (not in the memo: it changes)
           const memo = memos[j] || (memos[j] = pairMemo(k, i, j, M, p.rows * C, supportCache));
           const slot = x * p.rows * C + y;
           if (!memo[slot]) {
@@ -428,7 +453,7 @@ function propagate(p, placed, start, M, live = []) {
               const pos = Array(n).fill(null);
               pos[i] = a;
               pos[j] = b;
-              res = (!role || (roleOpen ? !roleSure['@' + norm(role.id)]?.no.has(j) : evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)))
+              res = (!role || roleOpen || evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M))
                 && (!k.test || evalConstraint(p, k.test, j, pos, sub));
             }
             memo[slot] = res ? 1 : 2;
@@ -790,6 +815,8 @@ let splitMax = 8;
 // every square tried, so only in the last search, when nothing else turned up: "suppose ... then whoever the
 // bandits are, it goes wrong", each possibility checked directly.
 let bigFacts = [];
+// only stories that go through the few ways a clue can still be met (see helperSplits): short, and quick to find
+let helpOnly = false;
 
 // The next hint for the current board.
 // `placed`: the player's (correct) placements; `sol`: the solution; `K`: what the player knows about hidden facts,
@@ -804,6 +831,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   excluded = p.suspects.map(() => new Set());
   roleSure = {};
   bigFacts = [];
+  helpOnly = false;
   splitMax = 8;
   for (const [j, r, c] of K['#out'] || []) if (excluded[j] && !placed[j]) excluded[j].add(r * C0 + c);
   K = Object.fromEntries(Object.entries(K).filter(([k]) => !k.startsWith('#')));
@@ -822,7 +850,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // fails with the people already placed) are taken as known: a hint never spells those out.
   // Hints have a time budget (they run in a worker, but the player is waiting): the searches below check it
   // instead of using fixed limits, so big puzzles get as much reasoning as fits rather than a cut-off.
-  const T0 = Date.now();
+  let T0 = Date.now();
   const over = (share = 1) => Date.now() - T0 > BUDGET * share;
   stopAt = T0 + BUDGET * 1.6;
   // (the same possibility is checked again and again below; with the same knowledge the answer is the same)
@@ -1074,9 +1102,13 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
           if (tr.cost < 1000) got.push(tr);
         }
         if (!got.length) continue;
-        got.sort((a, b) => a.cost - b.cost);
-        if (!best || got[0].cost < best.trials[0].cost) best = { i, trials: got, score: 0 };
-        if (depth > 0) break;
+        for (const tr of got) tr.read = readLength(tr);
+        got.sort((a, b) => a.read - b.read);
+        // (equally short: rather about squares the player noted, so there is something to cross off)
+        const hasNote = (tr) => (notes[i]?.has(tr.cell[0] * C + tr.cell[1]) ? 0 : 0.5);
+        const rank = Math.min(...got.map((tr) => tr.read + hasNote(tr)));
+        if (!best || rank < best.rank) best = { i, trials: got, score: 0, rank };
+        if (depth > 0 && !helpOnly) break;
       }
       if (best) { swept = best; return; }
       if (Date.now() > until) return;
@@ -1088,17 +1120,33 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // The shortest story without any split ("suppose Katrijn is there: then nobody can be in the chapel any more"), looked
   // for first: it takes little time, while the searches below can use up all of it on a big puzzle. It is the hint only
   // when they can't settle anybody: a hint that places someone always says more than one square crossed off.
-  if (!someoneReady) sweep(T0 + BUDGET * 0.3, [0]);
+  // (time counted from here: with a hidden role held by several people the preparation above can take a good part of the
+  // budget, and then this search, which finds the plainest hints, must not be the one to go without)
+  const T1 = Date.now();
+  if (!someoneReady) sweep(T1 + BUDGET * 0.4, [0]);
+  // then the stories about who can still make a clue come true ("the bandit beside the piano can only be Albert or
+  // Brianna, and both go wrong")
+  // (also when the shortest story so far is a long one: the shorter of the two is told)
+  if (!someoneReady && (!swept || swept.rank > 4)) {
+    const first = swept;
+    swept = null;
+    helpOnly = true;
+    sweep(Date.now() + BUDGET * 0.4, [1]);
+    helpOnly = false;
+    if (first && (!swept || first.rank <= swept.rank)) swept = first;
+  }
   const quick = swept;
   splitMax = 8;
   const noteHints = [];
+  // (a rule check is quick, but with a hundred notes on the board they add up: bounded together)
+  const glanceUntil = Date.now() + BUDGET * 0.3;
   for (const i of todo) {
     const own = [...(notes[i] || [])];
     if (own.length < 2 || !own.includes(solIdx(i))) continue;
     const wrong = own.filter((x) => x !== solIdx(i));
     let stuck = false; // (one note without a story: then this hint is off, and the others need none either)
     const why1 = wrong.map((x) => {
-      const rule = ruleClash(p, placed, i, x);
+      const rule = Date.now() < glanceUntil ? ruleClash(p, placed, i, x) : null;
       if (rule) return { cell: rc(x), rule: ruleRef(rule), cost: 0 };
       const steps = why[i].filter((w) => w.cell === x);
       if (direct(steps)) return { cell: rc(x), steps: stepsFor(i, x, steps), cost: steps[0].round };
@@ -1119,6 +1167,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       noteHints.push({ kind: 'notes', i, cell: sol[i], wrong: plainWrong, score: plainWrong.reduce((a, w) => a + w.cost, 0) });
     }
   }
+  // (nothing simple found: then the deeper searches below get a fair share of the time, whatever was used so far)
+  if (!someoneReady && !quick) { T0 = Math.max(T0, Date.now() - BUDGET * 0.4); stopAt = T0 + BUDGET * 1.6; }
   // Notes that are each wrong for a plain reason: say so first. Notes that need a "suppose" story each only win when
   // nothing simpler is found (one person with two squares is easier than refuting seven notes one by one).
   const bestNote = noteHints.sort((a, b) => a.score - b.score)[0] || null;
@@ -1252,8 +1302,13 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     // the quick searches all came back empty)
     if (!pick) {
       stopAt = Date.now() + BUDGET * 2;
-      // first: whatever the hidden facts are, it goes wrong (each possibility checked directly), then deeper splits
-      bigFacts = openFacts(p, M, K).filter((f) => f.values.length > 4 && f.values.length <= 120);
+      // first the same kind of story one step longer ("... Brianna, and then she needs a bandit in row 7 as well")
+      helpOnly = true;
+      sweep(Date.now() + BUDGET, [2]);
+      helpOnly = false;
+      stopAt = Date.now() + BUDGET * 2;
+      // then: whatever the hidden facts are, it goes wrong (each possibility checked directly), then deeper splits
+      bigFacts = swept ? [] : openFacts(p, M, K).filter((f) => f.values.length > 4 && f.values.length <= 120);
       if (bigFacts.length) sweep(stopAt, [1], 1);
       bigFacts = [];
       if (!swept) sweep(stopAt, [1], 8);
@@ -1263,11 +1318,12 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     if (pick) {
       // (a square a rule of the puzzle already rules out at a glance gets that rule as its reason, not the story)
       // (only the plain ones: a long story next to a short one makes the whole hint long; it comes later, if still needed)
-      const least = Math.min(...pick.trials.map((tr) => tr.cost));
+      for (const tr of pick.trials) tr.read ??= readLength(tr);
+      const least = Math.min(...pick.trials.map((tr) => tr.read));
       // (and a handful at most: a list of thirty squares is no hint; the rest comes in the next one)
-      const near = pick.trials.filter((tr) => tr.cost <= least + 2).sort((a, b) => a.cost - b.cost);
+      const near = pick.trials.filter((tr) => tr.read <= least + 1.5).sort((a, b) => a.read - b.read);
       const short = near.filter((tr) => !tr.branch && (tr.dead?.steps?.length || 0) <= 4); // (no long list of reasons)
-      const plain = (short.length ? short : near).slice(0, 6);
+      const plain = (short.length ? short : near).slice(0, near.some((tr) => tr.branch) ? 3 : 6);
       const trials = plain.map((tr) => {
         const rule = ruleClash(p, placed, pick.i, tr.cell[0] * C + tr.cell[1]);
         return rule ? { ...tr, rule: ruleRef(rule) } : withPre(tr);
@@ -1316,6 +1372,54 @@ function fitBlocked(p, M, dead, fixedPlaced, t, rc) {
   return { owner: pair.owner, about: pair.owner === j ? o : j, lines };
 }
 
+// A clue that needs someone else ("with a bandit who is beside the piano") while only a few people, each on a few
+// squares, can still be that someone: [{ i, k, ci, by: [[person, square], ...] }], the fewest ways first. One of them
+// has to be true, so a story can go through them ("only Albert or Brianna can still be that, on row 8, column 1").
+const HELP_MAX = 8;
+function helperSplits(p, now, M) {
+  const C = p.cols;
+  const n = p.suspects.length;
+  const rc = (v) => [Math.floor(v / C), v % C];
+  const out = [];
+  needsOf(p, M, p.suspects.map((s, i) => rulesFor(p, M)[i])).forEach((list, i) => {
+    const sub = { ...M, '@self': i };
+    for (const { k, ci } of list) {
+      const role = k.role ? (p.roles || []).find((r) => norm(r.id) === norm(k.role)) : null;
+      const key = role && isHiddenRole(role) ? '@' + norm(role.id) : null;
+      const by = [];
+      let met = false;
+      for (let j = 0; j < n && !met && by.length <= HELP_MAX; j++) {
+        if (j === i) continue;
+        const pos = Array(n).fill(null);
+        const can = !role || (key && M[key] === undefined ? !roleSure[key]?.no.has(j) : null);
+        const helps = (x, y) => {
+          const a = rc(x), b = rc(y);
+          if (a[0] === b[0] || a[1] === b[1]) return false;
+          pos[i] = a;
+          pos[j] = b;
+          return (can ?? evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)) && (!k.test || evalConstraint(p, k.test, j, pos, sub));
+        };
+        if (can === false) continue;
+        for (const y of now[j]) {
+          if (![...now[i]].some((x) => helps(x, y))) continue;
+          if (now[j].size === 1) { met = true; break; } // (someone certain may be the one already: nothing to split)
+          by.push([j, y]);
+          if (by.length > HELP_MAX) break;
+        }
+      }
+      if (!met && by.length && by.length <= HELP_MAX) out.push({ i, k, ci: ci ?? null, by });
+    }
+  });
+  return out.sort((a, b) => a.by.length - b.by.length);
+}
+
+// How long a story is to read: its lines, plus every further reason, and every reason why a helper can't be there
+// ("Brianna can't be on ... any more: ..."), in the steps of each line.
+function readLength(tr) {
+  const steps = (list) => (list || []).reduce((s, st) => s + 0.5 + 0.5 * new Set((st.asides || []).map((a) => a.j + sameReason(a.steps))).size, -0.5);
+  const own = (tr.chain || []).reduce((s, c) => s + Math.max(0, steps(c.steps)), 0) + Math.max(0, steps(tr.dead?.steps));
+  return (tr.branch ? (tr.chain?.length || 0) + 2 + tr.branch.cases.reduce((s, c) => s + readLength(c), 0) : tr.cost) + own;
+}
 // "Suppose suspect i stands on square x" (or "suppose the hidden fact is ..."): follow what that forces until
 // someone has nowhere left to go. When that needs one more case split, `branch` holds the cases.
 // cost: how long the story is (1000 = no dead end found).
@@ -1394,6 +1498,21 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     // player can follow, and often the only one there is)
     const choices = now.map((s, j) => j).filter((j) => !fixedNow[j] && now[j].size >= 2 && now[j].size <= splitMax).sort((a, b) => now[a].size - now[b].size);
     const rest = live.filter((f) => M[f.key] === undefined);
+    for (const { i, ci, k, by } of helperSplits(p, now, M)) {
+      if (Date.now() > stopAt) break;
+      const cases = [];
+      for (const [j, y] of by) {
+        const c = tryCase(p, fixedNow, now, M, { i: j, x: y }, depth - 1, rest);
+        cases.push(c);
+        if (!c.dead && !c.branch) break;
+      }
+      if (cases.length < by.length || !cases.every((c) => c.dead || c.branch)) continue;
+      addNarrows(out, t, fixedPlaced, start, fullChain, fixedPlaced[i] ? [] : [[i, t.why[i].length ? 99 : 0]], rc);
+      out.branch = { j: i, help: { ci, role: k.role || null, company: !!k._company }, cases };
+      out.cost = chain.length + 2 + cases.reduce((s, c) => s + c.cost, 0);
+      return out;
+    }
+    if (helpOnly) { out.cost = 1000; return out; }
     for (const z of choices) {
       if (Date.now() > stopAt) break;
       const cases = [];

@@ -691,6 +691,15 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const joinWith = (a, word) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${t(word)} ${a[a.length - 1]}`);
   const names = (list) => joinWith(list.map(nameOf), 'and');
   const sq = ([r, c]) => t('hSquare', r + 1, c + 1);
+  // several squares in one row or column: "row 4, column 3, 7 or 8"
+  const sqs = (cells, word = 'or') => {
+    const rows = [...new Set(cells.map((x) => x[0] + 1))], cols = [...new Set(cells.map((x) => x[1] + 1))];
+    if (cells.length > 1 && rows.length === 1) return t('hSquare', rows[0], joinWith(cols.sort((a, b) => a - b), word));
+    if (cells.length > 1 && cols.length === 1) return t('hSquare', joinWith(rows.sort((a, b) => a - b), word), cols[0]);
+    return joinWith(cells.map(sq), word);
+  };
+  // a clue is quoted in full only the first time a hint names it
+  const quoteOnce = (html) => { const seen = new Set(); return html.replace(/ \(<i>“[\s\S]*?”<\/i>\)/g, (q) => (seen.has(q) ? '' : (seen.add(q), q))); };
   // The hint box can be moved (drag its head) and resized (drag the corner), so it never has to cover the part of the
   // board the player is looking at; the place and size are kept on this device. A double tap on the head puts it back.
   const K_HINTBOX = 'murdoku.hintbox.v1';
@@ -1064,7 +1073,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     // back / next / close in the head, which never scrolls away; only the text below scrolls
     paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="dots">${Array.from({ length: top }, (_, x) => `<i class="${x < level ? 'on' : ''}${x + 1 <= seen ? ' seen' : ''}" data-l="${x + 1}"></i>`).join('')}</span>
       <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div>
-      <div class="g-hint-body">${body}</div>`);
+      <div class="g-hint-body">${quoteOnce(body)}</div>`);
     hintEl.querySelector('.hclose').addEventListener('click', closeHint);
     hintEl.querySelector('.hmore')?.addEventListener('click', () => hint(true));
     hintEl.querySelector('.hback')?.addEventListener('click', () => goLevel(level - 1));
@@ -1186,8 +1195,17 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         : c.dead?.demand ? t('hOutDemand', demandWhat(c.dead.demand), c.dead.demand.min)
         : c.dead?.line ? t('hOutLine', t(c.dead.line.axis ? 'colWord' : 'rowWord', c.dead.line.line + 1))
         : c.dead ? t('hOutDead', nameOf(c.dead.j))
-        : c.branch?.key ? t('hOutFact') : c.branch ? t('hOutSplit', nameOf(c.branch.j)) : t('hTooDeep'));
-      if (tr.branch.key && tr.branch.cases.length > 4) {
+        : c.branch?.help ? t('hOutHelp', nameOf(c.branch.j)) : c.branch?.key ? t('hOutFact') : c.branch ? t('hOutSplit', nameOf(c.branch.j)) : t('hTooDeep'));
+      if (tr.branch.help) {
+        // one of the few people who can still make a clue come true, each on the squares where they can
+        const { cases, help, j } = tr.branch;
+        const per = new Map();
+        for (const c of cases) per.set(c.hyp.i, [...(per.get(c.hyp.i) || []), c.hyp.cell]);
+        const who = joinWith([...per].map(([q, cells]) => t('hWhoAt', nameOf(q), sqs(cells))), 'or');
+        const list = cases.length <= 2 ? sub
+          : `<ul>${cases.map((c) => `<li><details class="hcase"><summary><b>${t('hWhoAt', nameOf(c.hyp.i), sq(c.hyp.cell))}</b>: ${outcome(c)}</summary>${story(c)}</details></li>`).join('')}</ul>`;
+        lines.push(`${t(help.role ? 'hHelpRole' : 'hHelp', partRef(j, help.ci), who, cases.length, help.role ? roleOf(help.role) : '')}${list}`);
+      } else if (tr.branch.key && tr.branch.cases.length > 4) {
         // a hidden fact with many possibilities: those that contradict someone's own clue go together per person
         // ("every possibility with Hugo as bandit"), the others one folded line each
         const f = factOf(tr.branch.key);
@@ -1310,7 +1328,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (!groups.has(k)) groups.set(k, { cell: a.cell, why: reasons(a.steps, a.j), js: [] });
       groups.get(k).js.push(a.j);
     }
-    return ` (${[...groups.values()].map((g) => t('hAside', names(g.js), sq(g.cell), g.why, g.js.length > 1)).join('; ')})`;
+    // and the same people for the same reason on several squares too
+    const lines = new Map();
+    for (const g of groups.values()) {
+      const k = `${g.js.join()}|${g.why}`;
+      if (!lines.has(k)) lines.set(k, { ...g, cells: [] });
+      lines.get(k).cells.push(g.cell);
+    }
+    return ` (${[...lines.values()].map((g) => t('hAside', names(g.js), sqs(g.cells), g.why, g.js.length > 1)).join('; ')})`;
   }
   // "column 3 and row 8 are taken by Damien and column 4 by Irene": the lines, per person who takes them
   const lineWord = (l) => t(l.axis ? 'colWord' : 'rowWord', l.line + 1);

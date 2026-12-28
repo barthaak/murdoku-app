@@ -817,13 +817,13 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   };
   const factQuestion = (f, vals) => (f.kind === 'role' ? t('hWhoRole', roleName(f), valuesText(f, vals)) : t('hWhatArea', areaRef(f), valuesText(f, vals)));
   const factAnswer = (f, v) => (f.kind === 'role' ? t('hRoleIs', valueText(f, v), roleName(f), Array.isArray(v) && v.length > 1) : t('hAreaIs', areaRef(f), valueText(f, v)));
-  const hintId = (h) => (h.fact ? `${h.kind}:${h.fact.key}` : h.kind === 'exclude' ? `exclude:${h.i}:${h.out.join(';')}` : h.kind === 'mistake' ? `mistake:${h.what}:${h.i ?? ''}:${h.cell}` : `${h.kind}:${h.i}`);
+  const hintId = (h) => (h.kind === 'general' ? `general:${h.rule}:${h.i ?? h.q ?? ''}:${h.reg ?? ''}:${h.out.join(';')}` : h.fact ? `${h.kind}:${h.fact.key}` : h.kind === 'exclude' ? `exclude:${h.i}:${h.out.join(';')}` : h.kind === 'mistake' ? `mistake:${h.what}:${h.i ?? ''}:${h.cell}` : `${h.kind}:${h.i}`);
   // A step between "look here" and the full reasoning: where to look, without why (the squares that are wrong, the
   // square to try, the possibility to suppose), for the hints that would otherwise jump from a nudge to everything.
-  const hasMid = (h) => (h.kind === 'mistake' && h.what === 'placed') || h.kind === 'notes' || h.kind === 'exclude'
+  const hasMid = (h) => (h.kind === 'mistake' && h.what === 'placed') || h.kind === 'notes' || h.kind === 'exclude' || h.kind === 'general'
     || (h.kind === 'trial' && !!(h.trials?.[0]?.dead || h.trials?.[0]?.branch))
     || ((h.kind === 'fact' || h.kind === 'narrow') && !!h.trials?.[0]);
-  const maxLevel = (h) => ((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude' ? 2 : 3) + (hasMid(h) ? 1 : 0);
+  const maxLevel = (h) => ((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude' || h.kind === 'general' ? 2 : 3) + (hasMid(h) ? 1 : 0);
   // what the player has learned about hidden facts: { key: [possible values] } (named areas count too)
   const knowledge = () => {
     const k = { ...(prog.known || {}) };
@@ -892,6 +892,11 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       mark(h.out, 'gone');
       return `<p>${t('hExclude2', who, h.out.length)}</p>`;
     }
+    if (h.kind === 'general') {
+      mark(generalStays(h));
+      mark(h.out.map(([, r, c]) => [r, c]), 'gone');
+      return `<p>${h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
+    }
     const tr = h.trials[0];
     if (h.kind === 'trial') {
       mark(h.options.filter(([r, c]) => r !== tr.cell[0] || c !== tr.cell[1]));
@@ -915,9 +920,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     let foot = '';
     const seen = Math.max(prog.hint?.seen || 1, level);
     const back = level > 1 ? `<button class="btn small hback" title="${t('hBack')}" aria-label="${t('hBack')}">${ic('chev')}</button>` : '';
-    const toAnswer = !((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude'); // (the last step is the answer)
+    const toAnswer = !((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude' || h.kind === 'general'); // (the last step is the answer)
     if (level < top) foot = `${back}<button class="btn small primary hmore">${toAnswer && level === top - 1 ? t('hShowAnswer') : t('hMoreHelp')}</button>`;
-    else if (h.kind === 'exclude') {
+    else if (h.kind === 'general') {
+      const { notes } = playerMarks();
+      const has = h.out.filter(([j, r, c]) => notes[j].some(([a, b]) => a === r && b === c));
+      const js = [...new Set(has.map((o) => o[0]))];
+      foot = has.length ? `${back}<button class="btn small primary hdrop">${js.length === 1 ? t('hDropNotes', nameOf(js[0])) : t('hDropNotesAll')}</button>` : back;
+    } else if (h.kind === 'exclude') {
       // notes the player still has on the squares that fell away: offer to take them off
       const mine = playerMarks().notes[i] || [];
       foot = h.out.some(([r, c]) => mine.some(([a, b]) => a === r && b === c)) ? `${back}<button class="btn small primary hdrop">${t('hDropNotes', who)}</button>` : back;
@@ -991,6 +1001,20 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         body = `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
         mark(h.wrong.map((w) => w.cell), 'gone');
       } else answer();
+    } else if (h.kind === 'general') {
+      // one line of thought that clears many squares at once
+      lookAt();
+      if (L === 1) {
+        body = `<p>${h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
+        mark(h.rule === 'blocks' ? h.at : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
+      } else {
+        body = generalText(h);
+        mark(generalStays(h));
+        mark(h.out.map(([, r, c]) => [r, c]), 'gone');
+        const have = prog.known?.['#out'] || [];
+        const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
+        if (add.length) learn('#out', [...have, ...add]);
+      }
     } else if (h.kind === 'exclude') {
       // nobody can be placed yet: a smaller step that holds up, a few squares of one person ruled out
       lookAt();
@@ -1097,10 +1121,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     });
     hintEl.querySelector('.hdrop')?.addEventListener('click', () => {
       pushUndo();
-      for (const [r, c] of h.out) {
+      for (const [who1, r, c] of h.out.map((o) => (o.length === 3 ? o : [i, ...o]))) {
         const k = key(r, c);
         if (!prog.notes[k]) continue;
-        prog.notes[k] = prog.notes[k].filter((j) => j !== i);
+        prog.notes[k] = prog.notes[k].filter((j) => j !== who1);
         if (!prog.notes[k].length) delete prog.notes[k];
       }
       closeHint();
@@ -1122,6 +1146,98 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       persist();
       drawBoard();
     });
+  }
+  // --- general rules: "Albert can only be beside the piano in the saloon" ---
+  // the squares the rule is about that do stay possible
+  // "the hall, the treasury or the guard room": all areas the rule is about
+  const generalArea = (h, word = 'or') => (h.more ? joinWith(h.more.map((x) => regName(x.reg)), word) : regName(h.reg));
+  const generalStays = (h) => (h.rule === 'blocks' ? h.at : h.rule === 'area' ? h.left : []);
+  // "Gaia is in the saloon in any case (her clue). Albert was with exactly one other person (his clue). So Albert and
+  // Gaia are there together, and nobody else fits in." `me`: the person the story supposes there
+  function fullLine(st, me) {
+    const saysIn = (k, reg) => (k.type === 'in' && k.region === reg) || (k.type === 'all' && (k.of || []).some((x) => saysIn(x, reg)));
+    const parts = [];
+    for (const j of st.who) {
+      if (j === me) continue;
+      const ci = (p.suspects[j].constraints || []).findIndex((k) => saysIn(k, st.reg));
+      parts.push(prog.placed[j] ? t('hFullPlaced', nameOf(j), regName(st.reg)) : t('hFullSure', nameOf(j), regName(st.reg), ci >= 0 ? partRef(j, ci) : ''));
+    }
+    const there = [...st.who.map(nameOf), ...(st.extra ? [t(st.extraRole ? 'rFullRole' : 'rFullOther', st.extra, st.extraRole ? roleOf(st.extraRole) : '')] : [])];
+    if (st.extra) parts.push(t(st.extraRole ? 'hFullAsks' : 'hFullAsksOne', partRef(st.extraBy, st.extraCi), st.extraRole ? roleOf(st.extraRole) : ''));
+    parts.push(cap(fullLimit(st)));
+    // (it is the one who would join who allows no more people: only that one doesn't fit in)
+    if (st.limJ !== null && st.limJ !== me && !st.who.includes(st.limJ)) return `${parts.join('. ')}. ${t('hFullNotHim', nameOf(st.limJ), joinWith(there, 'and'), regName(st.reg))}`;
+    return `${parts.join('. ')}. ${t('hFullSo', joinWith(there, 'and'), regName(st.reg), st.who.length + st.extra)}`;
+  }
+  // "that clue asks for a bandit, and that can only be Albert then: so Albert is beside the piano"
+  const neededLine = (st, j, left) => t('hGenNeeded', partRef(st.owner, st.ci), st.role ? roleOf(st.role) : '', nameOf(j), left.length && left.length <= 4 ? sqs(left) : '');
+  // The lines of a story about a whole area: "nobody else fits in" once for everybody
+  function areaLines(h) {
+    const tr = h.story;
+    const lines = [];
+    const told = new Set();
+    const full = (steps) => {
+      for (const st of steps) {
+        if (st.tech !== 'full' || st.over) continue;
+        const k = `${st.reg}/${[...st.who].sort().join()}/${st.limJ}/${st.limRole}`;
+        if (!told.has(k)) { told.add(k); lines.push(fullLine(st, h.outside ? -1 : h.i)); }
+      }
+      return steps.filter((st) => st.tech !== 'full' || st.over);
+    };
+    const end = tr.dead ? tr.dead.steps || [] : tr.steps;
+    for (const c of tr.chain) {
+      const rest = full(c.steps);
+      if (!rest.length) continue;
+      if (rest.length === 1 && rest[0].tech === 'needed') { lines.push(neededLine(rest[0], c.j, c.narrow ? c.left : [c.cell])); continue; }
+      const own = c.narrow ? c.out.filter(([r, k]) => rest.some((st) => st.cells?.some((q) => q[0] === r && q[1] === k))) : null;
+      lines.push(c.narrow ? narrowLine({ ...c, steps: rest, out: own.length ? own : c.out }, [c.j]) : t('hThen', nameOf(c.j), sq(c.cell), reasons(rest, c.j)));
+    }
+    if (tr.dead) {
+      full(end);
+      // (the last line as in any other story, without what was said above)
+      const strip = (steps) => (steps || []).filter((st) => st.tech !== 'full' || st.over);
+      const d = { ...tr.dead, steps: strip(tr.dead.steps), ...(tr.dead.per ? { per: tr.dead.per.map((x) => ({ ...x, steps: strip(x.steps) })) } : {}) };
+      const last = document.createElement('div');
+      last.innerHTML = story({ hyp: { i: h.i, cell: h.out[0].slice(1) }, chain: [], dead: d });
+      lines.push(last.querySelector('li').innerHTML);
+    } else {
+      const rest = full(end);
+      for (const st of rest) lines.push(st.tech === 'needed' ? neededLine(st, h.i, tr.left) : t('hGenLess', nameOf(h.i), st.cells.length <= 4 ? sqs(st.cells) : t('hSquaresN', st.cells.length), reasons([st], h.i)));
+    }
+    return lines.map((x) => { const s = x.trim().replace(/[;.]\s*((?:<\/[^>]+>)*)$/, '$1'); return `${s.replace(/^((?:<[^>]+>|\s)*)(.)/, (m, tags, c) => tags + c.toUpperCase())}.`; });
+  }
+  function generalText(h) {
+    if (h.rule === 'full') {
+      const who = names([...new Set(h.out.map((o) => o[0]))]);
+      return `<p>${fullLine(h.step, -1)}.</p><p><b>${t('hGenFullSo', who, regName(h.reg))}</b></p>`;
+    }
+    if (h.rule === 'blocks') {
+      const items = h.cells.map((x) => {
+        const per = [['row', 'hSameRow'], ['col', 'hSameCol'], ['area', 'hSameArea']]
+          .map(([k, txt]) => [txt, h.at.filter((_, q) => x.how[q] === k)]).filter(([, l]) => l.length)
+          .map(([txt, l]) => t(txt, joinWith(l.map(sq), 'and'), l.length > 1));
+        return `<li><b>${sq(x.cell)}</b>: ${joinWith(per, 'and')}. ${t('hGenNotThere', names(x.who), x.who.length > 1)}</li>`;
+      });
+      const alone = h.cells.some((x) => x.how.includes('area')) ? ` ${t('hGenAlone', nameOf(h.q))}` : '';
+      const l = h.line;
+      const busy = h.busy.length ? `<p>${h.busy.map((b) => t('hGenBusy', nameOf(h.q), nameOf(b.j), regName(b.reg))).join(' ')}</p>` : '';
+      const own = l ? `<p>${t('hGenLine', nameOf(h.q), sqs(h.at), l.axis === 'area' ? regName(l.n) : t(l.axis === 'row' ? 'hRowN' : 'hColN', l.n + 1), l.axis === 'area')} <b>${t('hGenLineSo', names(h.lineWho), h.lineWho.length > 1)}</b></p>` : '';
+      if (own && !items.length) return busy + own;
+      return `${busy}${own}<p>${t('hGenBlocks', nameOf(h.q), sqs(h.at), h.cells.length)}${alone}</p><ul>${items.join('')}</ul>`;
+    }
+    const who = nameOf(h.i);
+    // (several areas that are out for the same reason: what goes for all of them once, the rest per area)
+    let lines;
+    if (h.more) {
+      const per = h.more.map((x) => areaLines({ ...h, ...x }));
+      const all = per[0].filter((x) => per.every((l) => l.includes(x)));
+      const end = all.filter((x) => x === per[0][per[0].length - 1]); // (where it goes wrong: after the reasons)
+      lines = [...all.filter((x) => !end.includes(x)), ...per.map((l, q) => [h.more[q], l.filter((x) => !all.includes(x))]).filter(([, l]) => l.length)
+        .map(([x, l]) => `<b>${regName(x.reg)}</b>: ${l.join(' ')}`), ...end];
+    } else lines = areaLines(h);
+    const so = !h.left.length ? t(h.outside ? 'hGenMustIn' : 'hGenNotIn', who, generalArea(h))
+      : t('hGenOnly', who, regName(h.reg), sqs(h.left), h.outside, h.left.length > 6 ? h.left.length : 0);
+    return `<p>${t('hGenSuppose', who, generalArea(h), h.outside)}</p><ul class="story">${lines.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${so}</b> ${t('hGenGone', h.out.length)}</p>`;
   }
   // "then Vigor can't be on row 10, column 4 any more (why)": squares with each their own reason are told apart
   function narrowLine(c, js) {
@@ -1323,19 +1439,33 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   function fullWhy(st, i) {
     const there = [...st.who.map(nameOf), ...(st.extra ? [t(st.extraRole ? 'rFullRole' : 'rFullOther', st.extra, st.extraRole ? roleOf(st.extraRole) : '')] : [])];
     const because = st.extra ? t('rFullBecause', partRef(st.extraBy, st.extraCi)) : '';
-    const limit = st.limJ === victimIdx && st.limCi == null ? t('rFullVictim', nameOf(victimIdx))
+    const limit = fullLimit(st);
+    const none = !st.over && st.extraRole ? t('rFullNot', nameOf(i), roleOf(st.extraRole)) : '';
+    return t(st.over ? 'rFullOver' : 'rFull', regName(st.reg), nameOf(i), joinWith(there, 'and') + because, limit, st.who.length + st.extra > 1, none, st.who.length + st.extra + (st.over ? 0 : 1));
+  }
+  // "a bandit was with exactly one other person, according to the rule": how many fit in, and who says so
+  function fullLimit(st) {
+    return st.limJ === victimIdx && st.limCi == null ? t('rFullVictim', nameOf(victimIdx))
       // (the bandit is one of the people named: say first that there is one)
       : (st.limRole && st.limNeed && !(st.extra && st.extraBy === st.limNeed.j) ? t('rFullWith', nameOf(st.limNeed.j), roleOf(st.limRole), partRef(st.limNeed.j, st.limNeed.ci)) : '')
         + t('rFullLimit', st.limRole ? t('rFullRole', 1, roleOf(st.limRole)) : nameOf(st.limJ) + (st.limAs ? t('rFullAs', roleOf(st.limAs)) : ''), st.lim) + t('rFullBecause', partRef(st.limBy, st.limCi));
-    const none = !st.over && st.extraRole ? t('rFullNot', nameOf(i), roleOf(st.extraRole)) : '';
-    return t(st.over ? 'rFullOver' : 'rFull', regName(st.reg), nameOf(i), joinWith(there, 'and') + because, limit, st.who.length + st.extra > 1, none, st.who.length + st.extra + (st.over ? 0 : 1));
   }
   // why the others who could have helped can't any more: "(Francesca can't be on 4,9 any more: ...)"
   function asidesText(st) {
     if (!st.asides?.length) return '';
     // people ruled out from the same square for the same reason go together
     const groups = new Map();
+    // ("nobody else fits in" goes for all of them at once)
+    const out = [];
+    const fulls = new Map();
     for (const a of st.asides) {
+      const f = a.steps.find((s) => s.tech === 'full' && !s.over && !s.extra);
+      if (f) {
+        const k = `${f.reg}/${f.who.join()}/${f.limJ}/${f.limRole}`;
+        if (!fulls.has(k)) fulls.set(k, { f, js: new Set() });
+        fulls.get(k).js.add(a.j);
+        continue;
+      }
       const k = `${sq(a.cell)}|${reasons(a.steps, a.j)}`;
       if (!groups.has(k)) groups.set(k, { cell: a.cell, why: reasons(a.steps, a.j), js: [] });
       groups.get(k).js.push(a.j);
@@ -1347,7 +1477,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (!lines.has(k)) lines.set(k, { ...g, cells: [] });
       lines.get(k).cells.push(g.cell);
     }
-    return ` (${[...lines.values()].map((g) => t('hAside', names(g.js), sqs(g.cells), g.why, g.js.length > 1)).join('; ')})`;
+    for (const { f, js } of fulls.values()) out.push(t('hAsideFull', names([...js]), regName(f.reg), names(f.who), fullLimit(f), js.size > 1));
+    return ` (${[...out, ...[...lines.values()].map((g) => t('hAside', names(g.js), sqs(g.cells), g.why, g.js.length > 1))].join('; ')})`;
   }
   // "column 3 and row 8 are taken by Damien and column 4 by Irene": the lines, per person who takes them
   const lineWord = (l) => t(l.axis ? 'colWord' : 'rowWord', l.line + 1);
@@ -1562,7 +1693,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   async function hint(more = false) {
     if (hintBusy) return;
     // (a hint that ruled squares out and has been read to the end is done: the next one builds on it)
-    const used = shown?.h.kind === 'exclude' && prog.hint?.seen >= maxLevel(shown.h) && !more;
+    const used = (shown?.h.kind === 'exclude' || shown?.h.kind === 'general') && prog.hint?.seen >= maxLevel(shown.h) && !more;
     if (shown && !used && shown.sig === boardSig() && prog.hint?.id === hintId(shown.h)) {
       goLevel(more ? prog.hint.level + 1 : prog.hint.level);
       return;

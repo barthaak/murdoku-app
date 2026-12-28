@@ -1289,7 +1289,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         const rank = Math.min(...got.map((tr) => tr.read + hasNote(tr)));
         if (depth === 0) sweptAll.push({ i, trials: got });
         if (!best || rank < best.rank) best = { i, trials: got, score: 0, rank };
-        if (depth > 0 && !helpOnly) break;
+        if (depth > 0 && !helpOnly && best.rank <= LONG_SQUARE + 3) break; // (a long one: rather look on for a shorter one)
       }
       if (best) { swept = best; return; }
       if (Date.now() > until) return;
@@ -1331,6 +1331,25 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       byArea.set(key, g);
     }));
     for (const g of byArea.values()) add({ rule: 'full', reg: g.step.reg, step: g.step, out: g.out }, 2);
+    // everything one person's own clues and those of the others rule out for them at once, over the whole board: one rule
+    // ("Cayla can only be on the yellow squares: nowhere else is there anybody who can make her clue come true"),
+    // not the same reason area by area
+    for (const i of todo) {
+      if (toNote && (notes[i]?.size || evident[i].size > 50)) continue;
+      const by = new Map();
+      for (const w of now.why[i]) {
+        if (w.round !== 1 || w.tech === 'full' || w.tech === 'block' || !evident[i].has(w.cell)) continue;
+        const k = `${w.tech}/${w.owner ?? ''}/${w.other ?? ''}/${w.ci ?? ''}/${w.role ?? ''}/${w.line ?? ''}/${w.group ?? ''}/${w.d ?? ''}`;
+        by.set(k, [...(by.get(k) || []), w]);
+      }
+      // (the reasons that clear most, three at most)
+      const top = [...by.values()].sort((a, b) => b.length - a.length).slice(0, 3);
+      if (!top.length) continue;
+      const steps = summarize(top.flat(), rc, now.why);
+      const off = new Set(top.flat().map((w) => w.cell));
+      const left = [...evident[i]].filter((x) => !off.has(x)).map(rc);
+      if (left.length) add({ rule: 'area', whole: true, i, reg: null, outside: false, story: { chain: [], steps, left }, left, out: [...off].map((x) => [i, ...rc(x)]) }, steps.length);
+    }
     // b. squares that would take every place someone has left, whoever stands there
     for (const q of todo) {
       // (not where someone else is in any case, for a person who was alone)
@@ -1481,7 +1500,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   const noteFact = () => {
     const was = strict;
     strict = false;
-    const list = generals(true).filter((g) => g.rule === 'area' && g.score <= 5).map((g) => {
+    const list = generals(true).filter((g) => g.rule === 'area' && g.score <= 5 && !asked.includes(g.i)).map((g) => {
       const off = new Set(g.out.map(([, r, c]) => r * C + c));
       return { ...g, note: true, stay: [...evident[g.i]].filter((x) => !off.has(x)).map(rc) };
     }).filter((g) => g.stay.length > 1 && g.stay.length <= NOTE_MAX);
@@ -1491,6 +1510,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // "Emilia has only three squares left: note her there." Nothing new, but a better next step than a long story about
   // somebody else while such a person isn't noted at all.
   const noteFew = () => {
+    if (asked.length >= 3) return null; // (a few times is enough for a player who would rather not)
     const [i] = todo.filter((j) => !notes[j]?.size && !asked.includes(j) && evident[j].size > 1 && evident[j].size <= 8)
       .sort((a, b) => evident[a].size - evident[b].size);
     if (i === undefined) return null;
@@ -1508,23 +1528,43 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // A long story about one square is the last resort: first a smaller general rule about the notes, then (instead of a
   // really long one: the player's own notes come first) an easy rule or a short story about somebody not noted. Such a
   // step is remembered, so the long story gets shorter or isn't needed any more. Gives a hint, or { i, trials }.
-  const shorterStep = (length) => {
+  // (the squares of such a step with the shortest stories, a handful at most)
+  const handful = (step) => {
+    let total = 0;
+    return [...step.trials].sort((a, b) => a.read - b.read).filter((tr, q, l) => q < 6 && tr.read <= l[0].read + 1 && ((total += tr.read) <= LONG_READ || q === 0));
+  };
+  // worth: only a step that passes this test (given the squares it rules out, and its length).
+  const shorterStep = (length, worth = null) => {
     if (length <= LONG_SQUARE) return null;
-    const easy = (list) => list.filter((g) => g.score <= length / 2).sort((a, b) => a.score - b.score || b.count - a.count)[0];
-    const rule = easy(generals(false, true));
-    if (rule || !strict || length <= LONG_SQUARE + 3) return rule || null;
+    const enough = Math.max(length * 0.6, length - 5);
+    const first = (list, out, len) => (worth ? list.slice(0, 6).find((s) => worth(out(s), len(s))) : list[0]);
+    const easy = (list) => first(list.filter((g) => g.score <= enough).sort((a, b) => a.score - b.score || b.count - a.count), (g) => g.out, (g) => g.score);
+    const shortest = (list) => first(list.map((s) => ({ ...s, least: Math.min(...s.trials.map((tr) => (tr.read ??= readLength(tr)))) }))
+      .filter((s) => s.least <= enough).sort((a, b) => a.least - b.least || b.trials.length - a.trials.length), (s) => handful(s).map((tr) => [s.i, ...tr.cell]), (s) => handful(s).reduce((n, tr) => n + tr.read, 0));
+    const mine = easy(generals(false, true)) || shortest(sweptAll);
+    if (mine || !strict || length <= LONG_SQUARE + 3) return mine || null;
+    const note = worth ? null : noteFact() || noteFew();
+    if (note) return note;
     const was = swept;
     strict = false;
     const fact = easy(generals(false, true));
     if (fact) return fact;
     swept = null;
+    const from = sweptAll.length;
     sweep(Date.now() + BUDGET * 0.6, [0]);
     splitMax = 8;
-    const short = swept;
+    const short = shortest(sweptAll.slice(from)) || null;
     swept = was;
-    if (short && Math.min(...short.trials.map((tr) => tr.read)) <= length / 2) return short;
+    if (short) return short;
     strict = true;
     return null;
+  };
+  // such a step as a hint of its own: the squares with the shortest stories, a handful at most
+  const stepHint = (step) => {
+    if (step.kind) return step;
+    const trials = handful(step).map(withPre);
+    const out = trials.map((tr) => tr.cell);
+    return { kind: 'exclude', i: step.i, options: shown(step.i), out, drop: out.filter(([r, c]) => noted1(step.i, r * C + c)), trials, score: step.score };
   };
   const noteHints = [];
   // (a rule check is quick, but with a hundred notes on the board they add up: bounded together)
@@ -1704,11 +1744,33 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   options.sort((a, b) => a.score - b.score);
   if (bestNote && (!options.length || options[0].score >= 1000 || bestNote.score <= options[0].score)) {
     const step = bestNote.wrong.every((w) => w.trial) ? shorterStep(Math.min(...bestNote.wrong.map((w) => (w.trial.read ??= readLength(w.trial))))) : null;
-    if (step?.kind) return step;
-    if (!step) return bestNote;
-    const trials = step.trials.sort((a, b) => a.read - b.read).filter((tr, q, l) => q < 6 && tr.read <= l[0].read + 1).map(withPre);
-    const out = trials.map((tr) => tr.cell);
-    return { kind: 'exclude', i: step.i, options: shown(step.i), out, drop: out.filter(([r, c]) => noted1(step.i, r * C + c)), trials, score: step.score };
+    return step ? stepHint(step) : bestNote;
+  }
+  // the same for a hint that settles somebody or a hidden fact, but takes a whole page to do so
+  {
+    const told = options.length && options[0].score < 1000 ? (options[0].trials || options[0].refuted || []) : [];
+    const reads = told.map((tr) => (tr.read ??= readLength(tr)));
+    const total = reads.reduce((s, r) => s + r, 0);
+    const longest = Math.max(0, ...reads);
+    // (it does place somebody, which small steps don't: so only a step that makes this very story shorter goes first,
+    // with no more to read in all, unless the story is endless)
+    const length = Math.max(longest, total / 2);
+    const until = Date.now() + BUDGET * 0.4;
+    const saves = (most) => (out, len) => {
+      if (Date.now() > until) return false;
+      const less = known.map((set, j) => { const off = out.filter(([q]) => q === j).map(([, r, c]) => r * C + c); return off.length ? new Set([...set].filter((x) => !off.includes(x))) : set; });
+      let left = 0;
+      for (const tr of told) {
+        const isFact = tr.hyp.key !== undefined;
+        const again = tryCase(p, placed, less, isFact ? { ...M, [tr.hyp.key]: tr.hyp.value } : M, isFact ? tr.hyp : { i: tr.hyp.i, x: tr.hyp.cell[0] * C + tr.hyp.cell[1] }, tr.branch ? 2 : 1, isFact ? [] : live);
+        left += again.cost < 1000 ? Math.min(tr.read, readLength(again)) : tr.read;
+        if (left > most(len)) return false;
+      }
+      return true;
+    };
+    const step = longest > LONG_SQUARE + 3 || total > LONG_READ ? shorterStep(length, saves((len) => total + 2 - len))
+      || (total > LONG_SETTLE ? shorterStep(length, saves((len) => total - len / 2)) : null) || (total > LONG_SETTLE * 2 ? shorterStep(length) : null) : null;
+    if (step) return stepHint(step);
   }
   // the simplest story first: a hint shows one of them, not all
   // (squares the player still has open first: a story about a square they already crossed tells them nothing)

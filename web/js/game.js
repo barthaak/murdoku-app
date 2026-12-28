@@ -899,8 +899,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     if (h.kind === 'general') {
       mark(generalStays(h));
       mark(h.drop.map(([, r, c]) => [r, c]), 'gone');
-      if (!h.drop.length) return `<p>${h.note ? `${t('hNote2', who)} ` : ''}${h.rule === 'area' ? (h.left.length ? t('hFact2Some', who, generalArea(h), h.outside) : t('hFact2', who, generalArea(h), h.outside)) : h.rule === 'full' ? t('hFact2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hFact2Blocks', nameOf(h.q), sqs(h.out.map(([, r, c]) => [r, c]).filter(([r, c], q, a) => a.findIndex((b) => b[0] === r && b[1] === c) === q)))}</p>`;
-      return `<p>${h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.drop.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
+      if (!h.drop.length) return `<p>${h.note ? `${t('hNote2', who)} ` : ''}${h.whole ? t('hAll2', who) : h.rule === 'area' ? (h.left.length ? t('hFact2Some', who, generalArea(h), h.outside) : t('hFact2', who, generalArea(h), h.outside)) : h.rule === 'full' ? t('hFact2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hFact2Blocks', nameOf(h.q), sqs(h.out.map(([, r, c]) => [r, c]).filter(([r, c], q, a) => a.findIndex((b) => b[0] === r && b[1] === c) === q)))}</p>`;
+      return `<p>${h.whole ? t('hAll2', who) : h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.drop.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
     }
     const tr = h.trials[0];
     if (h.kind === 'trial') {
@@ -1010,8 +1010,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       // one line of thought that clears many squares at once
       lookAt();
       if (L === 1) {
-        body = `<p>${h.rule === 'plain' ? t('hNotePlain1', who) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
-        if (h.rule !== 'plain') mark(h.rule === 'blocks' ? h.at : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
+        body = `<p>${h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
+        if (h.rule !== 'plain' && !h.whole) mark(h.rule === 'blocks' ? h.at : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
       } else {
         body = generalText(h);
         mark(h.note ? h.stay : generalStays(h));
@@ -1019,7 +1019,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         const have = prog.known?.['#out'] || [];
         const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
         if (add.length) learn('#out', [...have, ...add]);
-        if (h.rule === 'plain' && !prog.known?.['#asked']?.includes(h.i)) learn('#asked', [...(prog.known?.['#asked'] || []), h.i]);
+        if (h.note && !prog.known?.['#asked']?.includes(h.i)) learn('#asked', [...(prog.known?.['#asked'] || []), h.i]);
       }
     } else if (h.kind === 'exclude') {
       // nobody can be placed yet: a smaller step that holds up, a few squares of one person ruled out
@@ -1225,7 +1225,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       lines.push(last.querySelector('li').innerHTML);
     } else {
       const rest = full(end);
-      for (const st of rest) lines.push(st.tech === 'needed' ? neededLine(st, h.i, tr.left) : t('hGenLess', nameOf(h.i), st.cells.length <= 4 ? sqs(st.cells) : t('hSquaresN', st.cells.length), reasons([st], h.i)));
+      for (const st of rest) lines.push(st.tech === 'needed' ? neededLine(st, h.i, tr.left) : t(h.whole ? 'hAllLess' : 'hGenLess', nameOf(h.i), st.cells.length <= 4 ? sqs(st.cells) : t('hSquaresN', st.cells.length), reasons([st], h.i)));
     }
     return lines.map((x) => { const s = x.trim().replace(/[;.]\s*((?:<\/[^>]+>)*)$/, '$1'); return `${s.replace(/^((?:<[^>]+>|\s)*)(.)/, (m, tags, c) => tags + c.toUpperCase())}.`; });
   }
@@ -1261,6 +1261,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       lines = [...all.filter((x) => !end.includes(x)), ...per.map((l, q) => [h.more[q], l.filter((x) => !all.includes(x))]).filter(([, l]) => l.length)
         .map(([x, l]) => `<b>${regName(x.reg)}</b>: ${l.join(' ')}`), ...end];
     } else lines = areaLines(h);
+    if (h.whole) {
+      return `<ul class="story">${lines.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${t('hAllSo', who, h.left.length > 6 ? t('hYellowN', h.left.length) : sqs(h.left))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    }
     const so = h.note && h.left.length > 6 ? t('hNoteOnly', who, generalArea(h), h.outside, h.left.length)
       : !h.left.length ? t(h.outside ? 'hGenMustIn' : 'hGenNotIn', who, generalArea(h))
       : t('hGenOnly', who, regName(h.reg), sqs(h.left), h.outside, h.left.length > 6 ? h.left.length : 0);

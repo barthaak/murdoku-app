@@ -1445,8 +1445,8 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     }
     if (!pick) pick = swept;
     // still nothing to explain: rather think a little longer than give a hint without a reason (rare: only when
-    // the quick searches all came back empty)
-    if (!pick && !tooLong) {
+    // the quick searches all came back empty; also before settling for a hint of a whole page)
+    if (!pick) {
       stopAt = Date.now() + BUDGET * 2;
       // first the same kind of story one step longer ("... Brianna, and then she needs a bandit in row 7 as well")
       helpOnly = true;
@@ -1454,7 +1454,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       helpOnly = false;
       stopAt = Date.now() + BUDGET * 2;
       // then: whatever the hidden facts are, it goes wrong (each possibility checked directly), then deeper splits
-      bigFacts = swept ? [] : openFacts(p, M, K).filter((f) => f.values.length > 4 && f.values.length <= 120);
+      bigFacts = swept || tooLong ? [] : openFacts(p, M, K).filter((f) => f.values.length > 4 && f.values.length <= 120);
       if (bigFacts.length) sweep(stopAt, [1], 1);
       bigFacts = [];
       if (!swept) sweep(stopAt, [1], 8);

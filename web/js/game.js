@@ -817,7 +817,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   };
   const factQuestion = (f, vals) => (f.kind === 'role' ? t('hWhoRole', roleName(f), valuesText(f, vals)) : t('hWhatArea', areaRef(f), valuesText(f, vals)));
   const factAnswer = (f, v) => (f.kind === 'role' ? t('hRoleIs', valueText(f, v), roleName(f), Array.isArray(v) && v.length > 1) : t('hAreaIs', areaRef(f), valueText(f, v)));
-  const hintId = (h) => (h.kind === 'general' ? `general:${h.rule}:${h.i ?? h.q ?? ''}:${h.reg ?? ''}:${h.out.join(';')}` : h.fact ? `${h.kind}:${h.fact.key}` : h.kind === 'exclude' ? `exclude:${h.i}:${h.out.join(';')}` : h.kind === 'mistake' ? `mistake:${h.what}:${h.i ?? ''}:${h.cell}` : `${h.kind}:${h.i}`);
+  const hintId = (h) => (h.kind === 'general' ? `general:${h.rule}:${h.i ?? h.q ?? (h.group || h.who)?.join() ?? ''}:${h.reg ?? ''}:${h.out.join(';')}` : h.fact ? `${h.kind}:${h.fact.key}` : h.kind === 'exclude' ? `exclude:${h.i}:${h.out.join(';')}` : h.kind === 'mistake' ? `mistake:${h.what}:${h.i ?? ''}:${h.cell}` : `${h.kind}:${h.i}`);
   // A step between "look here" and the full reasoning: where to look, without why (the squares that are wrong, the
   // square to try, the possibility to suppose), for the hints that would otherwise jump from a nudge to everything.
   const hasMid = (h) => (h.kind === 'mistake' && h.what === 'placed') || h.kind === 'notes' || h.kind === 'exclude' || (h.kind === 'general' && h.rule !== 'plain')
@@ -904,7 +904,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     if (h.kind === 'general') {
       mark(generalStays(h));
-      mark(h.drop.map(([, r, c]) => [r, c]), 'gone');
+      mark(h.drop.length ? generalGone(h) : [], 'gone');
+      if (h.rule === 'lines') return `<p>${t('hGen2Lines', names(h.group), linesName(h), h.hidden, outNames(h))}</p>`;
+      if (h.rule === 'only') return `<p>${onlyNeed(h.need)} ${h.proofs.length ? t('hOnly2', names(h.could)) : t('hOnly2One', names(h.who))}</p>`;
       if (!h.drop.length) return `<p>${h.note ? `${t('hNote2', who)} ` : ''}${h.whole ? t('hAll2', who) : h.rule === 'area' ? (h.left.length ? t('hFact2Some', who, generalArea(h), h.outside) : t('hFact2', who, generalArea(h), h.outside)) : h.rule === 'full' ? t('hFact2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hFact2Blocks', nameOf(h.q), sqs(h.out.map(([, r, c]) => [r, c]).filter(([r, c], q, a) => a.findIndex((b) => b[0] === r && b[1] === c) === q)))}</p>`;
       return `<p>${h.whole ? t('hAll2', who) : h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.drop.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
     }
@@ -959,10 +961,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     if (page >= 0) {
       const pg = pages[page];
       const last = page === pages.length - 1;
-      const lead = page ? '' : h.kind === 'exclude' ? `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p>` : h.kind === 'trial' ? `<p>${t('hTryOne', who, h.options.length)}</p>` : '';
-      body = `<p class="muted">${t('hWalkAt', page + 1, pages.length)}${pg.crumbs.length ? ` ${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}` : ''}</p>${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : ''}${!last && toAnswer ? `<p><button class="btn small hskip">${t('hShowAnswer')}</button></p>` : ''}`;
+      const lead = page ? '' : h.kind === 'exclude' ? `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p>` : h.kind === 'trial' ? `<p>${t('hTryOne', who, h.options.length)}</p>` : h.kind === 'general' ? `<p>${onlyNeed(h.need)} ${onlyCould(h)}</p>` : '';
+      body = `<p class="muted">${t('hWalkAt', page + 1, pages.length)}${pg.crumbs.length ? ` ${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}` : ''}</p>${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : last && h.kind === 'general' ? onlyEnd(h) : ''}${!last && toAnswer ? `<p><button class="btn small hskip">${t('hShowAnswer')}</button></p>` : ''}`;
       mark(pg.crumbs.map((x) => x.cell).filter(Boolean));
-      mark(pg.cells, 'gone');
+      if (h.kind === 'general' && last) { mark(generalStays(h)); mark(generalGone(h), 'gone'); } else mark(pg.cells, 'gone');
       if (last && h.kind === 'exclude') learnOut(h);
       if (!last) foot = `${back}<button class="btn small primary hmore">${t('hWalkNext')}</button>`;
     } else if (mid && level === 2) body = midText(h, i, who);
@@ -1029,12 +1031,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       // one line of thought that clears many squares at once
       lookAt();
       if (L === 1) {
-        body = `<p>${h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
-        if (h.rule !== 'plain' && !h.whole) mark(h.rule === 'blocks' ? h.at : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
+        body = `<p>${h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' ? t('hOnly1', onlyNeed(h.need)) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
+        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
       } else {
         body = generalText(h);
         mark(h.note ? h.stay : generalStays(h));
-        mark(h.drop.map(([, r, c]) => [r, c]), 'gone');
+        mark(h.drop.length ? generalGone(h) : [], 'gone');
         const have = prog.known?.['#out'] || [];
         const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
         if (add.length) learn('#out', [...have, ...add]);
@@ -1189,7 +1191,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // the squares the rule is about that do stay possible
   // "the hall, the treasury or the guard room": all areas the rule is about
   const generalArea = (h, word = 'or') => (h.more ? joinWith(h.more.map((x) => regName(x.reg)), word) : regName(h.reg));
-  const generalStays = (h) => (h.rule === 'blocks' ? h.at : h.rule === 'area' ? h.left : []);
+  // (the squares that fall away, without those that stay possible for the one it is about)
+  const generalGone = (h) => (h.drop.length ? h.drop : h.out).map(([, r, c]) => [r, c]).filter(([r, c]) => h.rule !== 'only' || !h.at.some((q) => q[0] === r && q[1] === c));
+  const generalStays = (h) => (['blocks', 'lines', 'only'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
+  // "for Gaia's clue there has to be a bandit", "somebody has to be in row 10", "somebody has to stand beside a pot"
+  const onlyNeed = (n) => (n.kind === 'clue' ? t('hOnlyClue', partRef(n.owner, n.ci), n.role ? roleOf(n.role) : '')
+    : n.kind === 'line' ? t('hOnlyLine', t(n.axis ? 'hColN' : 'hRowN', n.line + 1)) : `${cap(t('rDemand', demandWhat(n), n.min, demandQuote(n)))}.`);
+  const linesName = (h) => t(h.axis ? 'hColsN' : 'hRowsN', joinWith(h.lines.map((x) => String(x + 1)), 'and'));
+  const outNames = (h) => names([...new Set((h.drop.length ? h.drop : h.out).map((o) => o[0]))]);
   // "Gaia is in the saloon in any case (her clue). Albert was with exactly one other person (his clue). So Albert and
   // Gaia are there together, and nobody else fits in." `me`: the person the story supposes there
   function fullLine(st, me) {
@@ -1249,12 +1258,25 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   }
   // (nothing noted for them: nothing to cross off, but good to know)
   const remember = (h) => (h.drop.length ? '' : h.note ? `<p>${t('hNote3', nameOf(h.i), h.stay.length)}</p>` : `<p class="muted">${t('hRemember')}</p>`);
+  // (the same squares for everybody: said once, at the start)
+  const sameSpots = (h) => h.at.length <= 4 && h.proofs.every((x) => String([...x.cells].sort()) === String([...h.at].sort()));
+  const onlyCould = (h) => t('hOnlyCould', names(h.could), sameSpots(h) ? sqs(h.at) : '');
+  function onlyItem(h, x) {
+    const l = areaLines({ ...h, ...x, outside: false });
+    return `${t('hOnlyNot', nameOf(x.i), x.cells.length <= 4 && !sameSpots(h) ? sqs(x.cells) : '')}${l.length > 1 ? `<ul>${l.map((y) => `<li>${y}</li>`).join('')}</ul>` : ` ${l[0]}`}`;
+  }
+  const onlyEnd = (h) => `<p><b>${t('hOnlySo', names(h.who), h.at.length > 6 ? t('hYellowN', h.at.length) : sqs(h.at), h.who.length > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
   function generalText(h) {
     if (h.rule === 'plain') return `<p>${t('hNotePlain', nameOf(h.i), h.stay.length)}</p>`;
     if (h.rule === 'full') {
       const who = names([...new Set((h.drop.length ? h.drop : h.out).map((o) => o[0]))]);
       return `<p>${fullLine(h.step, -1)}.</p><p><b>${h.drop.length ? t('hGenFullSo', who, regName(h.reg)) : t('hFactFullSo', who, regName(h.reg))}</b></p>${remember(h)}`;
     }
+    if (h.rule === 'only') {
+      const items = h.proofs.map((x) => `<li>${onlyItem(h, x)}</li>`);
+      return `<p>${onlyNeed(h.need)} ${h.proofs.length ? onlyCould(h) : ''}</p>${items.length ? `<ul class="story">${items.join('')}</ul>` : ''}${onlyEnd(h)}`;
+    }
+    if (h.rule === 'lines') return `<p>${t('hGenLines', names(h.group), linesName(h), h.hidden)}</p><p><b>${t('hGenLinesSo', outNames(h), h.hidden, new Set((h.drop.length ? h.drop : h.out).map((o) => o[0])).size > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     if (h.rule === 'blocks') {
       const items = h.cells.map((x) => {
         const per = [['row', 'hSameRow'], ['col', 'hSameCol'], ['area', 'hSameArea']]
@@ -1364,6 +1386,21 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const factShort = (f, v) => (f.kind === 'role' ? t('hWalkRole', valueText(f, v), roleName(f)) : `${areaRef(f)} = ${valueText(f, v)}`);
   const pageCache = new WeakMap();
   function pagesOf(h) {
+    // (who can still be the one a clue asks for: the people who drop out over a few steps, a few lines each)
+    if (h.rule === 'only' && h.score > 6 && h.proofs.length > 1) {
+      if (!pageCache.has(h)) {
+        const pages = [];
+        let size = 99;
+        for (const x of h.proofs) {
+          if ((size += Math.max(1, x.read)) > 5) { pages.push({ items: [], cells: [], crumbs: [] }); size = Math.max(1, x.read); }
+          const pg = pages[pages.length - 1];
+          pg.items.push(onlyItem(h, x));
+          pg.cells.push(...x.cells);
+        }
+        pageCache.set(h, pages.length > 1 ? pages : []);
+      }
+      return pageCache.get(h);
+    }
     const own = h.kind === 'mistake' ? (h.trial ? [h.trial] : []) : h.kind === 'notes' ? (h.wrong.length === 1 && h.wrong[0].trial ? [h.wrong[0].trial] : []) : ['trial', 'fact', 'narrow', 'exclude'].includes(h.kind) ? (h.trials || []) : [];
     const good = own.filter((tr) => tr.rule || tr.dead || tr.branch);
     if (!good.length || good.length < own.length) return [];

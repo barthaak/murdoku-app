@@ -1305,17 +1305,24 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     : new Set(unaryCells(p, j, M).map(([r, c]) => r * C + c).filter((x) => !blockedByPlaced(x) && !excluded[j].has(x) && (!xs.has(x) || solCells.has(x))))));
   // (toNote: only about people the player has no notes for, see noteFact)
   // (low: any rule that clears two squares or more, for when the alternative is a long story about a single one)
+  // (asked for at several points below, with the same answer each time)
+  const generalsSeen = new Map();
   const generals = (toNote = false, low = false) => {
+    const key = `${toNote}/${low}/${strict}`;
+    if (!generalsSeen.has(key)) generalsSeen.set(key, findGenerals(toNote, low));
+    return generalsSeen.get(key);
+  };
+  const findGenerals = (toNote, low) => {
     const until = Date.now() + BUDGET * 0.5;
     const list = [];
     const areaOf = (x) => cellAt(p, ...rc(x)).r;
     const sound = (out) => out.every(([j, r, c]) => r !== sol[j][0] || c !== sol[j][1]);
     const counts = (j, x) => canDrop(j, x);
-    const add = (g, read) => {
+    const add = (g, read, longest = 8) => {
       const off = g.out.filter(([j, r, c]) => counts(j, r * C + c));
       const n = off.length;
       // (a rule about several people at once is worth it sooner: it saves a hint for each of them)
-      if (n < (low ? 2 : toNote || new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > 8 || !sound(g.out)) return;
+      if (n < (low ? 2 : toNote || new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > longest || !sound(g.out)) return;
       // (many squares count, but a line of thought that is easy to follow counts more)
       const gain = n / Math.max(2, read) ** 1.5;
       if (gain >= 0.3 || low) list.push({ kind: 'general', ...g, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
@@ -1349,6 +1356,35 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const off = new Set(top.flat().map((w) => w.cell));
       const left = [...evident[i]].filter((x) => !off.has(x)).map(rc);
       if (left.length) add({ rule: 'area', whole: true, i, reg: null, outside: false, story: { chain: [], steps, left }, left, out: [...off].map((x) => [i, ...rc(x)]) }, steps.length);
+    }
+    // a'. rows (columns) that belong to a few people together: "Clara and Hudson can only be in rows 1 and 2: nobody else
+    // can use those", and the other way round: "only Flora and Gaia can still be in rows 9 and 10, so they are there"
+    if (!toNote) for (const [axis, size] of [[0, p.rows], [1, C]]) {
+      const lineOf = (x) => rc(x)[axis];
+      const on = new Map(todo.map((j) => [j, new Set([...evident[j]].map(lineOf))]));
+      const put = (group, lines, hidden) => {
+        const who = hidden ? group : todo.filter((j) => !group.includes(j));
+        const out = who.flatMap((j) => [...evident[j]].filter((x) => lines.has(lineOf(x)) !== hidden).map((x) => [j, ...rc(x)]));
+        const at = group.flatMap((j) => [...evident[j]].filter((x) => lines.has(lineOf(x)))).map(rc);
+        if (out.length) add({ rule: 'lines', axis, lines: [...lines].sort((a, b) => a - b), group, hidden, at, out }, 1 + 0.5 * group.length);
+      };
+      const few = todo.filter((j) => on.get(j).size <= 4);
+      for (const k of [2, 3, 4]) {
+        if (todo.length <= k) break;
+        for (const group of subsets(few, k)) {
+          const lines = new Set(group.flatMap((j) => [...on.get(j)]));
+          if (lines.size === k) put(group, lines, false);
+        }
+      }
+      if (size !== p.suspects.length) continue; // (only when every row has somebody)
+      const free = Array.from({ length: size }, (_, l) => l).filter((l) => !placed.some((q) => q && q[axis] === l));
+      for (const k of [2, 3]) {
+        if (todo.length <= k) break;
+        for (const lines of subsets(free, k)) {
+          const group = todo.filter((j) => lines.some((l) => on.get(j).has(l)));
+          if (group.length === k) put(group, new Set(lines), true);
+        }
+      }
     }
     // b. squares that would take every place someone has left, whoever stands there
     for (const q of todo) {
@@ -1384,7 +1420,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const worth = (i, cells) => cells.filter((x) => counts(i, x)).length;
     const beaten = (n) => !toNote && list.some((g) => g.gain >= n / 2 ** 1.5);
     const later = []; // (long lines of thought: perhaps shorter when cut short, tried after all the others)
-    const study = (i, { area, cells, outside }, caps, whole) => {
+    const study = (i, { area, cells, outside, use }, caps, whole) => {
         // (the whole line of thought, and also cut short after a few steps: "he has to be beside the piano then" may
         // clear nearly as much as the long proof that he can't be there at all)
         for (const cap of caps) {
@@ -1462,6 +1498,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
           + 2 * new Set(others.flatMap((c) => c.steps.filter((s) => s.tech === 'full').map((s) => `${s.reg}/${s.who}`))).size + (tr.dead?.per?.length || 0)
           // (what is told between brackets has to be read too)
           + others.reduce((s, c) => s + c.steps.reduce((q, x) => q + (x.tech === 'full' ? 0 : 0.5 * (x.asides?.length || 0)), 0), 0);
+        if (use) { if (tr.dead) use(tr, read); return; }
         const keep = new Set((tr.left || []).map(([r, c]) => r * C + c));
         if (cap === Infinity && tr.dead && !outside) {
           const sig = (steps) => (steps || []).map((s) => `${s.tech}/${s.owner ?? ''}/${s.other ?? ''}/${s.ci ?? ''}`).sort().join();
@@ -1474,6 +1511,58 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         if (cap < Infinity && tr.dead) break;
         }
     };
+    // d. "Somebody has to be the bandit beside the piano that Gaia's clue asks for. Albert, Brianna and Dudley still could:
+    // Dudley can't because ..., Albert can't because ..., so it is Brianna": all her other squares fall away, wherever
+    // they are. The same for a row or column that needs somebody, and for what the page demands of everybody together.
+    const settle = (need, min, can) => {
+      if (can.length > 5 || can.length < min || Date.now() > until) return;
+      const proofs = [];
+      for (const { j, at } of can) {
+        if (placed[j] || at.length > 40 || can.length - proofs.length <= min) continue;
+        const area = at.every((x) => areaOf(x) === areaOf(at[0])) ? areaOf(at[0]) : null;
+        study(j, { area, cells: at, outside: false, use: (story, read) => proofs.push({ i: j, reg: area, cells: at.map(rc), story, read, out: at.map((x) => [j, ...rc(x)]) }) }, [Infinity], null);
+      }
+      const left = can.filter(({ j }) => !proofs.some((q) => q.i === j));
+      if (left.length !== min) return;
+      const out = [...proofs.flatMap((q) => q.out), ...left.flatMap(({ j, at }) => (placed[j] ? [] : [...evident[j]].filter((x) => !at.includes(x)).map((x) => [j, ...rc(x)])))];
+      if (!left.some(({ j }) => out.some((o) => o[0] === j && counts(j, o[1] * C + o[2])))) return;
+      proofs.sort((x, y) => x.read - y.read);
+      add({ rule: 'only', need, who: left.map(({ j }) => j), could: can.map(({ j }) => j), at: left.flatMap(({ at }) => at.map(rc)), proofs, out }, 1 + proofs.reduce((q, x) => q + Math.max(1, x.read), 0), 12);
+    };
+    if (!toNote) {
+      needsOf(p, M, rulesFor(p, M)).forEach((list, o) => list.forEach(({ k, ci }) => {
+        const min = k.min != null ? k.min : k.n;
+        if (!(min >= 1) || !k.test) return;
+        const role = k.role ? (p.roles || []).find((r) => norm(r.id) === norm(k.role)) : null;
+        const open = role && isHiddenRole(role) && M['@' + norm(role.id)] === undefined;
+        const sub = { ...M, '@self': o };
+        const helps = (x, j, y) => {
+          const a = rc(x);
+          const b = rc(y);
+          if (a[0] === b[0] || a[1] === b[1]) return false;
+          const memo = pairMemo(k, o, j, M, p.rows * C, supportCache);
+          const slot = x * p.rows * C + y;
+          if (!memo[slot]) {
+            const pos = Array(p.suspects.length).fill(null);
+            pos[o] = a;
+            pos[j] = b;
+            memo[slot] = (!role || open || evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)) && evalConstraint(p, k.test, j, pos, sub) ? 1 : 2;
+          }
+          return memo[slot] === 1;
+        };
+        const can = [];
+        p.suspects.forEach((q, j) => {
+          if (j === o || can.length > 5 || (open && roleSure['@' + norm(role.id)]?.no.has(j))) return;
+          const at = [...evident[j]].filter((y) => [...evident[o]].some((x) => helps(x, j, y)));
+          if (at.length) can.push({ j, at });
+        });
+        settle({ kind: 'clue', owner: o, ci: ci ?? null, role: k.role || null }, min, can);
+      }));
+      const among = (fits) => p.suspects.map((q, j) => ({ j, at: [...evident[j]].filter((x) => fits(j, x)) })).filter((q) => q.at.length);
+      for (const { k, test, min } of demandsOf(p)) settle({ kind: 'demand', rule: ruleRef(k), role: k._role || null, test, min }, min, among((j, x) => evalSelf(p, test, j, x, M, p.suspects.length)));
+      for (const [axis, size] of [[0, p.rows], [1, C]]) if (size === p.suspects.length)
+        for (let line = 0; line < size; line++) if (!placed.some((q) => q && q[axis] === line)) settle({ kind: 'line', axis, line }, 1, among((j, x) => rc(x)[axis] === line));
+    }
     const people = todo.filter((i) => !toNote || (!notes[i]?.size && evident[i].size <= 50))
       .map((i) => ({ i, n: worth(i, [...evident[i]]) })).sort((a, b) => (toNote ? a.n - b.n : b.n - a.n));
     for (const { i, n } of people) {
@@ -1623,15 +1712,20 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   }
   // Notes that are each wrong for a plain reason: say so first. Notes that need a "suppose" story each only win when
   // nothing simpler is found (one person with two squares is easier than refuting seven notes one by one).
-  const bestNote = noteHints.sort((a, b) => a.score - b.score)[0] || null;
+  // (among the plain ones: those that clear most for the number of different reasons to read, not a single note first)
+  const perNote = (h) => (h.wrong.some((w) => w.trial) ? Infinity
+    : (2 + new Set(h.wrong.map((w) => (w.steps ? sameReason(w.steps.map((s) => ({ ...s, cells: null, lines: null }))) : JSON.stringify([w.own, w.rule, w.ci])))).size) / h.wrong.length);
+  const worthOf = new Map(noteHints.map((h) => [h, perNote(h)]));
+  const bestNote = noteHints.sort((a, b) => (worthOf.get(a) === worthOf.get(b) ? a.score - b.score : worthOf.get(a) - worthOf.get(b)))[0] || null;
   // (several notes that all fall to one demand of the page: "only Alden can still do it" is told once, as a step)
   const oneDemand = bestNote && bestNote.wrong.length > 1 && cand[bestNote.i].size === 1
     && bestNote.wrong.every((w) => w.steps?.length === 1 && w.steps[0].tech === 'demand' && w.steps[0].must && w.steps[0].d === bestNote.wrong[0].steps[0].d);
   if (bestNote && !oneDemand && bestNote.wrong.every((w) => !w.trial)) {
-    // (a general rule goes first when it clears a lot more notes, at least twice as many, for little extra reading:
-    // eight notes at once are worth more than a short word about two)
-    const n = bestNote.wrong.length;
-    return generals().find((g) => g.drop.length >= Math.max(2 * n, n + 4) && g.score - n <= (g.drop.length - n) / 2) || bestNote;
+    // (a general rule goes first when it clears more notes for the reading it takes: eight at once are worth more than a
+    // short word about two)
+    const value = (g) => g.drop.length / (2 + g.score);
+    const [rule] = generals().filter((g) => g.drop.length >= bestNote.wrong.length + 2).sort((x, y) => value(y) - value(x));
+    return rule && value(rule) >= 1 / worthOf.get(bestNote) ? rule : bestNote;
   }
 
   // "Someone has to stand beside a pot, and only Alden still can" says all about the squares that are not beside a
@@ -1908,6 +2002,10 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         const rule = ruleClash(p, placed, pick.i, tr.cell[0] * C + tr.cell[1]);
         return rule ? { ...tr, rule: ruleRef(rule) } : withPre(tr);
       });
+      // (one or two squares: then a small general rule that clears more, for hardly more reading, goes first)
+      const n = trials.length;
+      const wide = generals(false, true).find((g) => g.count >= n + 2 && g.score - size(trials) <= (g.count - n) / 2);
+      if (wide) return wide;
       return { kind: 'exclude', i: pick.i, options: shown(pick.i), out: trials.map((tr) => tr.cell), drop: trials.map((tr) => tr.cell).filter(([r, c]) => noted1(pick.i, r * C + c)), trials, score: pick.score, ...(toward !== null && toward !== pick.i ? { toward } : {}) };
     }
   }
@@ -2073,6 +2171,11 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     out.dead = coll
       ? { j: t.dead, other: t.collide, cell: rc(t.singleCell[t.dead]), otherCell: rc(t.singleCell[t.collide]), steps: [] }
       : { j: t.dead, had: [...start[t.dead]].map(rc), steps: summarize(t.why[t.dead], rc, t.why) };
+    // (two rows that both need this person: that is the whole reason, whatever else rules out the squares there)
+    for (const tech of ['rowNeed', 'colNeed']) {
+      const both = out.dead.steps.filter((s) => s.tech === tech);
+      if (new Set(both.map((s) => s.line)).size > 1) { out.dead.steps = both; break; }
+    }
     if (!coll) out.dead.fit = fitBlocked(p, M, out.dead, fixedPlaced, t, rc);
     // only tell the part of the chain that leads to the dead end
     const need = new Set(coll ? [t.dead, t.collide] : mentions(out.dead.steps));

@@ -984,7 +984,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (level === 1) {
         lookAt();
         const who1 = names([...new Set(h.parts.map((x) => x.i).filter((x) => x != null))]);
-        body = `<p>${h.tidy ? t('hTidy1', who1) : h.cell ? t('hChain1', who, steps.length) : t('hChain1Out', steps.length)}</p>`;
+        body = `<p>${h.tidy ? t('hTidy1', who1) : h.cell ? t(h.parts.every((x) => x.kind === 'exclude' && x.i === h.i) ? 'hChain1Own' : 'hChain1', who, steps.length) : t('hChain1Out', steps.length)}</p>`;
         if (h.tidy) for (const x of h.parts) cardsEl.querySelector(`.card[data-i="${x.i}"]`)?.classList.add('hinted');
       } else {
         const pg = steps[level - 2];

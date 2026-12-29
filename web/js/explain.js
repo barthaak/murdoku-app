@@ -1267,6 +1267,7 @@ const plainReasons = (h) => new Set(h.wrong.map(plainReason)).size;
 // a hint of their own, however few.) Returns { kind: 'chain', i, cell, parts: [hints], end: reasons, out, drop } or null.
 const CHAIN_FEW = 5; // (fewer squares than this is a small step)
 const CHAIN_READ = 26; // (how much there may be to read when it places somebody, see readLength)
+const PIVOT_READ = 40; // (the most there may be to read to place somebody when all that is left is one small step after the other)
 const LONG_FACT = 9; // (one possibility of a hidden fact: a page at most)
 let hintBase = null; // what oneHint worked out about the board: the chain goes on from there
 const isSmall = (h) => (h.kind === 'exclude' ? (h.drop.length || h.out.length) < CHAIN_FEW
@@ -1415,6 +1416,51 @@ function chainHint(first, base) {
     if (!more.length) break;
     units.push(...more);
   }
+  // Only single squares left, each with a story of its own, that lead nowhere for a long time: then rather look at one
+  // person with few squares left, and follow each of the wrong ones to its end. That is more to read at once, but somebody
+  // stands on the board after it, and a good deal falls with them.
+  const pivot = () => {
+    const end = Date.now() + BUDGET * 0.6;
+    stopAt = end;
+    const { now, M, live } = after([]);
+    const t0 = propagate(p, placed, now, M, live);
+    if (t0.dead >= 0) return null;
+    const few = todo.filter((i) => t0.cand[i].size > 1 && t0.cand[i].size <= 7).sort((a, b) => t0.cand[a].size - t0.cand[b].size);
+    let top = null;
+    for (const most of [3, 6]) {
+      splitMax = most;
+      for (const i of few) {
+        const mine = [];
+        let read = 0;
+        for (const x of [...t0.cand[i]].filter((y) => y !== solIdx(i))) {
+          let tr = null;
+          for (const depth of [0, 1, 2]) {
+            if (Date.now() > end) break;
+            const q = tryCase(p, placed, now, M, { i, x }, depth, live);
+            if (q.cost >= 1000) continue;
+            q.read = readLength(q);
+            if (!tr || q.read < tr.read) tr = q;
+            if (depth && tr) break; // (one level deeper is only longer)
+          }
+          read += tr ? tr.read : 1000;
+          if (read > PIVOT_READ) break;
+          mine.push(unitOf(i, tr, 0));
+        }
+        if (read > PIVOT_READ || !mine.length) continue;
+        const t = settledBy(mine, i);
+        if (!t) continue;
+        // (what falls for the others once this person stands there)
+        const then = propagate(p, placed.map((q, j) => (j === i ? sol[i] : q)), t.cand, M, live);
+        const gain = todo.reduce((q, j) => q + (j === i ? 0 : [...now[j]].filter((x) => noted1(j, x) && !then.cand[j].has(x)).length), 0);
+        const steps = summarize(t.why[i], rc, t.why);
+        const value = (3 + gain) / (6 + read);
+        if (!top || value > top.value) top = { i, list: mine, steps, read, t, value };
+      }
+      if (top || Date.now() > end) break;
+    }
+    splitMax = 3;
+    return top;
+  };
   let list = null;
   // (somebody who can be placed right away: that is the hint, not the small step before it)
   if (best && !best.list.length) return { kind: 'deduce', i: best.i, cell: sol[best.i], unary: unaryCells(p, best.i, base.M).length, unaryCells: unaryCells(p, best.i, base.M), steps: best.steps, all: p.rows * C };
@@ -1437,31 +1483,58 @@ function chainHint(first, base) {
     const value = (l) => l.reduce((q, u) => q + worth(u), 0) / (1 + cost(l));
     list = [];
     let sum = 0;
+    let room = 0; // (more to read allowed, when nothing better is to be had)
     const heads = units.filter((u) => u.general);
     const add = (u) => { if (!list.includes(u)) { list.push(u); sum += u.read; } };
     // (the step the search came with first, if it is a short one; then what clears most for the reading)
-    for (const l of [...bundles.values()].sort((a, b) => value(b) - value(a))) {
-      // (still only a few squares: then rather some more to read than one small hint after the other)
-      const got = list.reduce((q, u) => q + worth(u), 0);
-      if (list.length && sum + cost(l) > (got < 3 ? CHAIN_READ + 2 : got < CHAIN_FEW ? LONG_READ + 6 : LONG_READ)) continue;
-      sum += cost(l);
-      for (const u of l) {
-        // (told on its own, without the step before it)
-        if (u.general) { if (list.includes(u)) sum -= cost(l); else list.push(u); continue; }
-        let tr = u.at === 0 ? u.tr : story(u, []);
-        // (shorter with a general rule told first: then that rule goes in front, once for all stories that use it)
-        for (const g of heads) {
-          const lean = story(u, [...list.filter((v) => v.general), ...(list.includes(g) ? [] : [g])]);
-          if (lean.cost < 1000 && lean.read < (tr.cost < 1000 ? tr.read ?? readLength(tr) : 1000) - 0.4) { tr = lean; add(g); }
+    const fill = () => {
+      for (const l of [...bundles.values()].sort((a, b) => value(b) - value(a))) {
+        // (still only a few squares: then rather some more to read than one small hint after the other)
+        if (l.some((u) => list.some((v) => v === u || (v.tr && v.i === u.i && String(v.out) === String(u.out) && !u.fact)))) continue;
+        const got = list.reduce((q, u) => q + worth(u), 0);
+        if (list.length && sum + cost(l) > (got < CHAIN_FEW && room ? room : got < 3 ? CHAIN_READ + 2 : got < CHAIN_FEW ? LONG_READ + 6 : LONG_READ)) continue;
+        sum += cost(l);
+        for (const u of l) {
+          // (told on its own, without the step before it)
+          if (u.general) { if (list.includes(u)) sum -= cost(l); else list.push(u); continue; }
+          let tr = u.at === 0 ? u.tr : story(u, []);
+          // (shorter with a general rule told first: then that rule goes in front, once for all stories that use it)
+          for (const g of heads) {
+            const lean = story(u, [...list.filter((v) => v.general), ...(list.includes(g) ? [] : [g])]);
+            if (lean.cost < 1000 && lean.read < (tr.cost < 1000 ? tr.read ?? readLength(tr) : 1000) - 0.4) { tr = lean; add(g); }
+          }
+          if (tr.cost >= 1000) continue;
+          list.push(tr ? { ...u, tr, at: 0, read: tr.read ?? u.read } : u);
         }
-        if (tr.cost >= 1000) continue;
-        list.push(tr ? { ...u, tr, at: 0, read: tr.read ?? u.read } : u);
       }
-    }
-    const n = list.reduce((q, u) => q + worth(u), 0);
+    };
+    fill();
+    let n = list.reduce((q, u) => q + worth(u), 0);
     // (only a few squares again: then rather somewhat more to read, with somebody on the board at the end)
-    if (n < CHAIN_FEW && best && best.read <= CHAIN_READ + 10) list = best.list;
+    if (n < CHAIN_FEW && !(best && best.read <= CHAIN_READ + 10)) best = pivot() || best;
+    if (n < CHAIN_FEW && best && best.read <= PIVOT_READ) list = best.list;
     else {
+      if (n < CHAIN_FEW) {
+        // (squares with a longer story may join then, also those that take a split)
+        const end = Date.now() + BUDGET * 0.5;
+        stopAt = end;
+        const { now, M, live } = after([]);
+        const t0 = propagate(p, placed, now, M, live);
+        for (const i of [...todo].sort((a, b) => t0.cand[a].size - t0.cand[b].size)) for (const x of t0.cand[i]) {
+          if (Date.now() > end) break;
+          if (x === solIdx(i) || !noted1(i, x) || start.some((u) => !u.general && !u.fact && u.i === i && u.out[0][1] === x)) continue;
+          for (const depth of [0, 1]) {
+            const tr = tryCase(p, placed, now, M, { i, x }, depth, live);
+            if (tr.cost >= 1000) continue;
+            const u = unitOf(i, tr, 0);
+            if (u.read <= LONG_SETTLE) bundles.set(`more ${i}/${x}`, [u]);
+            break;
+          }
+        }
+        room = PIVOT_READ;
+        fill();
+        n = list.reduce((q, u) => q + worth(u), 0);
+      }
       if (n < CHAIN_FEW && n <= (first.kind === 'notes' ? first.wrong : first.drop.length ? first.drop : first.out).length) return null;
       best = null;
     }

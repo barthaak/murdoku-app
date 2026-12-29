@@ -1772,7 +1772,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const parts = sentences(s.clue || '');
       if (parts.length > 1 && parts.length === own.length) txt = parts[own.indexOf(k)];
     }
-    txt = txt || s.clue || '';
+    txt = (txt || s.clue || '').replace(/,\s*$/, ''); // (half a sentence: "Was op de kade,")
     return t('hPartOf', nameOf(owner), txt ? t('hQuote', clueHtml(txt)) : '');
   }
   // why a square is out for a clue that needs other people (or, 'needed': why someone has to be the one helping)

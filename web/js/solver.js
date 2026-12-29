@@ -314,7 +314,8 @@ export function usesRegionNames(p, k) {
   }
   if (k.type === 'any' || k.type === 'all') return (k.of || []).some((x) => usesRegionNames(p, x));
   if (k.type === 'not') return usesRegionNames(p, k.of);
-  return false;
+  // ("somebody on De Slang was above her", "the two of them or neither were in the store cave")
+  return !!k.test && usesRegionNames(p, k.test);
 }
 
 // Can constraint k be judged exactly with the current partial placement? (Everyone it refers to is placed.)

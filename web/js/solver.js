@@ -16,6 +16,7 @@
 //   {type:'only', test:{...}}    this suspect satisfies `test` and nobody else does ("the only one beside a barrel")
 //   {type:'same', person, test}  both or neither satisfy `test` ("both at sea or both on land")
 //   {type:'differ', person, test} exactly one of the two satisfies `test`
+//   {type:'emptyAreas', n}   exactly n areas of the puzzle are empty (or min / max)
 //   {type:'emptyRow', n} {type:'emptyCol', n}   nobody in that row/column (1-based; grids may be non-square)
 //   {type:'offset', person, dr?, dc?}  my row/col minus theirs ("exactly six rows below" = dr:6, "three columns left" = dc:-3)
 //   {type:'company', n, gender?}  exactly n other people in my region (all of that gender when given)
@@ -45,7 +46,7 @@
 //   'sea' = water/sea/ocean/lake/boat/ship regions (a ship lies on the sea), 'land' = every other region.
 
 export const KNOWN_TYPES = ['on', 'only', 'beside', 'in', 'notIn', 'inKind', 'corner', 'edge', 'row', 'col', 'dir',
-  'sameRow', 'sameCol', 'with', 'alone', 'same', 'differ', 'emptyRow', 'emptyCol', 'offset', 'company', 'gender', 'isRole',
+  'sameRow', 'sameCol', 'with', 'alone', 'same', 'differ', 'emptyRow', 'emptyCol', 'emptyAreas', 'offset', 'company', 'gender', 'isRole',
   'isVictim', 'count', 'wall', 'diagonal', 'any', 'all', 'not'];
 
 // One vocabulary for vessels (drawn as a hull, and "at sea") and for water areas, whatever word a scan uses.
@@ -291,7 +292,7 @@ export function isRelational(k) {
 function isRelationalRaw(k) {
   if (k.person) return true;
   if ((k.type === 'sameRow' || k.type === 'sameCol') && k.what) return false;
-  if (['only', 'alone', 'with', 'sameRow', 'sameCol', 'same', 'differ', 'emptyRow', 'emptyCol', 'offset', 'company', 'count'].includes(k.type)) return true;
+  if (['only', 'alone', 'with', 'sameRow', 'sameCol', 'same', 'differ', 'emptyRow', 'emptyCol', 'emptyAreas', 'offset', 'company', 'count'].includes(k.type)) return true;
   if (k.test && isRelational(k.test)) return true;
   if (k.type === 'any' || k.type === 'all') return (k.of || []).some(isRelational);
   if (k.type === 'not') return isRelational(k.of);
@@ -317,7 +318,7 @@ function decided(p, k, pos, mapping, others = false) {
   if (others) return pos.every(Boolean);
   const needAll = (x) => {
     if (!x) return false;
-    if (['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'count'].includes(x.type)) return true;
+    if (['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'count'].includes(x.type)) return true;
     if (x.test && needAll(x.test)) return true;
     return (Array.isArray(x.of) ? x.of : x.of ? [x.of] : []).some(needAll);
   };
@@ -445,6 +446,13 @@ export function evalConstraint(p, k, i, pos, mapping) {
       return (k.n == null || (sure <= k.n && sure + maybe >= k.n))
         && (k.min == null || sure + maybe >= k.min)
         && (k.max == null || sure <= k.max);
+    }
+    case 'emptyAreas': {
+      // (people not placed yet may each still fill one more area)
+      const used = new Set(pos.filter(Boolean).map((q) => cellAt(p, ...q).r)).size;
+      const most = p.regions.length - used;
+      const least = Math.max(0, most - pos.filter((q) => !q).length);
+      return (k.n == null || (k.n >= least && k.n <= most)) && (k.min == null || most >= k.min) && (k.max == null || least <= k.max);
     }
     case 'emptyRow':
       return pos.every((q) => !q || q[0] !== k.n - 1);
@@ -645,7 +653,7 @@ function selfOnly(p, test) {
   if (v !== undefined) return v;
   const ok = (x) => {
     if (!x || typeof x !== 'object') return true;
-    if (['only', 'alone', 'company', 'count', 'emptyRow', 'emptyCol', 'same', 'differ'].includes(x.type)) return false;
+    if (['only', 'alone', 'company', 'count', 'emptyRow', 'emptyCol', 'emptyAreas', 'same', 'differ'].includes(x.type)) return false;
     if (typeof x.person === 'string' && norm(x.person) !== '@self') return false;
     if (x.type === 'isRole') { const d = roleDef(p, x.role); if (!d || !d.members) return false; }
     if ((x.type === 'in' || x.type === 'notIn') && usesRegionNames(p, x)) return false;

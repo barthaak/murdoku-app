@@ -9,7 +9,7 @@
 // ("who is the bandit?"), shown by trying each possibility until it runs into a dead end.
 import { evalConstraint, isRelational, usesRegionNames, resolveRegion, nameMappings, cellAt, isHiddenRole, checkPlacement, solve } from './solver.js';
 
-const NEED_ALL = ['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'count'];
+const NEED_ALL = ['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'count'];
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 const kids = (k) => (Array.isArray(k.of) ? k.of : k.of ? [k.of] : []);
 
@@ -343,6 +343,52 @@ function emptyLines(p, rules, cands, reach, axis) {
   };
 }
 
+// "Exactly four areas were empty": which areas have somebody in any case, and which can still be used? When as many are
+// taken as there can be, the others are the empty ones; when only just enough are left, each of them has somebody.
+// `sets`: the squares per person. Returns { k, n, need, occ: [{ reg, how, ... }], open: areas that can still be used }.
+const voidCache = new WeakMap();
+function voidRule(p) {
+  if (!voidCache.has(p)) {
+    const find = (k) => (k.type === 'emptyAreas' && k.n != null ? k : k.type === 'all' ? kids(k).map(find).find(Boolean) : null);
+    let hit = null;
+    for (const s of p.suspects) for (const rule of s.constraints || []) { const k = hit ? null : find(rule); if (k) hit = { rule, n: k.n }; }
+    voidCache.set(p, hit);
+  }
+  return voidCache.get(p);
+}
+function areaCount(p, rules, sets) {
+  const hit = voidRule(p);
+  if (!hit) return null;
+  const at = (x) => cellAt(p, Math.floor(x / p.cols), x % p.cols).r;
+  const regOf = (name) => p.regions.find((g) => norm(g.id) === norm(name) || (g.name && norm(g.name) === norm(name)))?.id;
+  const areas = sets.map((s) => new Set([...s].map(at)));
+  const open = new Set(areas.flatMap((s) => [...s]));
+  const occ = new Map();
+  const put = (o) => { if (o.reg !== undefined && !occ.has(o.reg)) occ.set(o.reg, o); };
+  for (const reg of open) {
+    const who = areas.map((s, j) => (s.size === 1 && s.has(reg) ? j : -1)).filter((j) => j >= 0);
+    if (who.length) put({ reg, how: 'sure', who });
+  }
+  for (const { k, test } of demandsOf(p)) if (test.type === 'in' && k !== hit.rule) put({ reg: regOf(test.region), how: 'rule' });
+  // ("the area right below his was taken": whichever of his own areas it is)
+  const asks = (k, i) => {
+    if (k.type === 'all') return new Set(kids(k).flatMap((c) => [...asks(c, i)]));
+    if (k.type === 'count') return new Set(k.test?.type === 'in' && (k.min ?? k.n) >= 1 ? [regOf(k.test.region)] : []);
+    if (k.type !== 'any') return new Set();
+    const fits = kids(k).filter((c) => (c.type === 'all' ? kids(c) : [c]).every((q) => q.type !== 'in' || areas[i].has(regOf(q.region)))).map((c) => asks(c, i));
+    return new Set(fits.length ? [...fits[0]].filter((g) => fits.every((f) => f.has(g))) : []);
+  };
+  rules.forEach((l, i) => l.forEach((r) => { if (!r._rule) for (const reg of asks(r, i)) put({ reg, how: 'clue', who: [i] }); }));
+  // (a row that needs somebody, with squares left in one area only)
+  for (const [axis, size] of [[0, p.rows], [1, p.cols]]) {
+    if (size !== p.suspects.length) continue;
+    const per = new Map();
+    for (const s of sets) for (const x of s) { const l = axis ? x % p.cols : Math.floor(x / p.cols); per.set(l, (per.get(l) || new Set()).add(at(x))); }
+    for (const [line, regs] of per) if (regs.size === 1) put({ reg: [...regs][0], how: 'line', axis, line });
+  }
+  return { ...hit, need: p.regions.length - hit.n, occ: [...occ.values()], open };
+}
+
 // Narrow the candidates until nothing changes. `start`: optional starting candidates (array of Sets of cell index).
 // Returns { cand, why, singleRound, singleCell, unary, dead, deadRound } where why[i] lists the eliminations of i.
 const atLeastOne = (k) => k && (k.min != null ? k.min : k.n) >= 1;
@@ -450,7 +496,7 @@ function propagate(p, placed, start, M, live = []) {
   const each = p.suspects.map((s, i) => rules[i].filter((r) => !r._rule && needsAll(r)).flatMap((r) => residual(p, M, r, i) || [])
     .map((k) => ({ k, js: forbidsEach(p, k, i, M) })).filter((e) => e.js?.length));
   const crowd = crowdLimits(p, M);
-  const demands = demandsOf(p);
+  const demands = [...demandsOf(p)];
   let demandDead = null; // a demand of the page that not enough people can meet any more
   const initial = cand.map((s) => new Set(s)); // (to tell which helpers fell away on the way, see 'lost')
   const singleRound = cand.map((s, i) => (placed[i] ? -1 : s.size === 1 ? 0 : Infinity));
@@ -687,9 +733,11 @@ function propagate(p, placed, start, M, live = []) {
     // whom they need with them, and how many there may be at most.
     const areaAt = (x) => cellAt(p, ...rc(x)).r;
     const inAreas = prev.map((s) => new Set([...s].map(areaAt)));
+    const leastIn = new Map(); // (per area: who is there in any case, and how many they need with them)
     for (const reg of new Set(inAreas.flatMap((s) => [...s]))) {
       const sure = p.suspects.map((s, i) => i).filter((i) => inAreas[i].size === 1 && inAreas[i].has(reg));
       if (!sure.length) continue;
+      leastIn.set(reg, { sure, ex: { n: 0, w: null } });
       // what the people there need: { s, id: role or null, m: how many, who: those who can still be it, ci }
       const wants = sure.flatMap((s) => needs[s].filter(({ k }) => k.test?.type === 'with' && k.test.person === '@self' && !(k.role && !crowd.holders[norm(k.role)]))
         .map(({ k, ci }) => {
@@ -710,6 +758,7 @@ function propagate(p, placed, start, M, live = []) {
       }, { n: 0, w: null });
       const why1 = (i, lim, ex) => ({ tech: 'full', reg, lim: lim.n, limJ: lim.j ?? null, limRole: lim.role || null, limBy: lim.by, limCi: lim.ci, limAs: lim.as || null, limNeed: lim.w ? { j: lim.w.s, ci: lim.w.ci } : null, over: i < 0, who: sure.filter((j) => j !== i), extra: ex.n, extraRole: ex.w?.role || null, extraBy: ex.w?.s ?? null, extraCi: ex.w?.ci ?? null });
       const now0 = extra(-1);
+      leastIn.set(reg, { sure, ex: now0 });
       if (sure.length + now0.n > limit.n + 1) {
         // more people than fit already: someone there has nowhere to go
         const i = [now0.w?.s, limit.j, ...sure].find((j) => j != null && !playerFixed(j)) ?? sure[0];
@@ -726,6 +775,53 @@ function propagate(p, placed, start, M, live = []) {
         const ex = extra(i);
         if (sure.length + 1 + ex.n <= lim.n + 1) continue;
         for (const x of prev[i]) if (areaAt(x) === reg) drop(i, x, why1(i, lim, ex));
+      }
+    }
+
+    // 2b''. an area that fills its rows: "Adonis was with two others, so three people are in the dining room; it has three
+    // rows and three columns, so nobody else can be in those, wherever they are". And with fewer rows than people it
+    // can't be. (who they need with them can be a role: "Georgia was there with a bandit")
+    const lostFrom = (test) => {
+      const out = [];
+      for (let j = 0; j < n && out.length < 6; j++) if (!placed[j]) for (const y of initial[j]) if (!prev[j].has(y) && test(j, y)) { out.push([j, y]); if (out.length >= 6) break; }
+      return out;
+    };
+    for (const [reg, { sure, ex }] of leastIn) {
+      const least = sure.length + ex.n;
+      if (least < 2) continue;
+      for (const axis of [0, 1]) {
+        const lines = [...new Set(prev.flatMap((s) => [...s].filter((x) => areaAt(x) === reg).map((x) => rc(x)[axis])))].sort((a, b) => a - b);
+        if (lines.length > least) continue;
+        const reason = { tech: 'fillup', reg, axis, lines, least, who: sure, extra: ex.n, extraRole: ex.w?.role || null, extraBy: ex.w?.s ?? null, extraCi: ex.w?.ci ?? null,
+          over: lines.length < least, lost: lostFrom((j, y) => areaAt(y) === reg && !lines.includes(rc(y)[axis])) };
+        if (reason.over) {
+          const i = sure.find((j) => !playerFixed(j));
+          if (i !== undefined) for (const x of prev[i]) drop(i, x, reason);
+          continue;
+        }
+        for (let i = 0; i < n; i++) for (const x of prev[i]) if (areaAt(x) !== reg && lines.includes(rc(x)[axis])) drop(i, x, reason);
+      }
+    }
+
+    // 2b'''. how many areas are empty: see areaCount
+    const count = areaCount(p, rules, prev);
+    if (count) {
+      const { occ, need, open: usable } = count;
+      if (occ.length >= need && usable.size > need) {
+        const told = occ.slice(0, need);
+        const at = new Set(told.map((o) => o.reg));
+        const lost = lostFrom((j, y) => told.some((o) => o.how === 'line' && rc(y)[o.axis] === o.line && areaAt(y) !== o.reg));
+        const reason = { tech: 'voids', n: count.n, occ: told, all: occ, rule: ruleRef(count.rule), lost };
+        const over = occ.length > need;
+        if (over) {
+          const i = occ.flatMap((o) => (o.how === 'sure' ? o.who : [])).find((j) => !playerFixed(j));
+          if (i !== undefined) for (const x of prev[i]) drop(i, x, { ...reason, over });
+        } else for (let i = 0; i < n; i++) for (const x of prev[i]) if (!at.has(areaAt(x))) drop(i, x, reason);
+      } else if (usable.size <= need) {
+        const empty = p.regions.map((g) => g.id).filter((g) => !usable.has(g));
+        const left = { n: count.n, empty, lost: lostFrom((j, y) => empty.includes(areaAt(y))) };
+        for (const reg of usable.size === need ? usable : empty)
+          if (!demands.some((d) => d.test.type === 'in' && d.test.region === reg)) demands.push({ k: count.rule, test: { type: 'in', region: reg }, min: 1, left });
       }
     }
 
@@ -769,7 +865,7 @@ function propagate(p, placed, start, M, live = []) {
           let sup = 0;
           if (!must) for (const j of others) if (can[j].some((y) => Math.floor(y / C) !== r && y % C !== c) && ++sup >= min) break;
           if (!must && sup >= min) continue;
-          const reason = { tech: 'demand', d, rule: ruleRef(demands[d].k), role: demands[d].k._role || null, test, min, must, who, ...(must ? tell() : { spots: tell().spots }) };
+          const reason = { tech: 'demand', d, ...(demands[d].left ? { left: demands[d].left } : {}), rule: ruleRef(demands[d].k), role: demands[d].k._role || null, test, min, must, who, ...(must ? tell() : { spots: tell().spots }) };
           if (!must && min === 1) {
             // how standing here takes the last squares for it: they all lie in this column and / or row, and the
             // others are taken already ("column 4 is taken then, and column 6 by Katrijn")
@@ -1011,10 +1107,15 @@ function atMostOnly(k) {
     delete out.min;
     if (k.n != null) { out.max = k.max != null ? Math.min(k.max, k.n) : k.n; delete out.n; }
   }
+  // (exactly four empty areas: too many people in different areas breaks it, too few so far doesn't)
+  if (k.type === 'emptyAreas') {
+    delete out.max;
+    if (k.n != null) { out.min = k.n; delete out.n; }
+  }
   return out;
 }
 // nothing left to break once the "at least"s are out: no need to search for a clash at all
-const alwaysTrue = (k) => (k.type === 'count' ? k.n == null && k.min == null && k.max == null
+const alwaysTrue = (k) => (k.type === 'emptyAreas' ? !k.min && k.n == null && k.max == null : k.type === 'count' ? k.n == null && k.min == null && k.max == null
   : k.type === 'all' ? kids(k).every(alwaysTrue) : k.type === 'any' ? kids(k).some(alwaysTrue) : false);
 export function ruleClash(p, placed, i, x) {
   const rules = [...new Set((p.suspects[0]?.constraints || []).filter((k) => k._rule && !k._role && (k.text || k._chapter) && !alwaysTrue(atMostOnly(k))))];
@@ -1433,6 +1534,9 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       byArea.set(key, g);
     }));
     for (const g of byArea.values()) add({ rule: 'full', reg: g.step.reg, step: g.step, out: g.out }, 2);
+    // "these four areas are taken, so the others are the empty ones": everything there at once
+    const gone = now.why.flatMap((ws, j) => (placed[j] ? [] : ws.filter((w) => w.tech === 'voids' && w.round === 1 && !w.over).map((w) => ({ j, w }))));
+    if (gone.length) add({ rule: 'voids', step: gone[0].w, regs: p.regions.map((g) => g.id).filter((g) => !gone[0].w.occ.some((o) => o.reg === g)), at: [], out: gone.map(({ j, w }) => [j, ...rc(w.cell)]) }, 1.5 + 0.5 * gone[0].w.occ.length);
     // everything one person's own clues and those of the others rule out for them at once, over the whole board: one rule
     // ("Cayla can only be on the yellow squares: nowhere else is there anybody who can make her clue come true"),
     // not the same reason area by area
@@ -1441,7 +1545,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const by = new Map();
       for (const w of now.why[i]) {
         if (w.round !== 1 || w.tech === 'full' || w.tech === 'block' || !evident[i].has(w.cell)) continue;
-        const k = `${w.tech}/${w.owner ?? ''}/${w.other ?? ''}/${w.ci ?? ''}/${w.role ?? ''}/${w.line ?? ''}/${w.group ?? ''}/${w.d ?? ''}`;
+        const k = `${w.tech}/${w.owner ?? ''}/${w.other ?? ''}/${w.ci ?? ''}/${w.role ?? ''}/${w.line ?? ''}/${w.group ?? ''}/${w.d ?? ''}/${w.tech === 'fillup' ? `${w.reg}/${w.axis}` : ''}`;
         by.set(k, [...(by.get(k) || []), w]);
       }
       // (the reasons that clear most, three at most)
@@ -1601,6 +1705,11 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
           const sig = (steps) => (steps || []).map((s) => `${s.tech}/${s.owner ?? ''}/${s.other ?? ''}/${s.ci ?? ''}`).sort().join();
           const k = `${tr.dead.j}|${sig(tr.dead.steps)}|${tr.chain.map((c) => `${c.j}:${sig(c.steps)}`).sort().join()}`;
           whole.set(k, [...(whole.get(k) || []), { reg: area, story: tr, read, out: cells.map((x) => [i, ...rc(x)]) }]);
+          // ("wherever Adonis and his two companions were, they take three rows and three columns": a line of thought of
+          // its own that goes for all areas, each with its own end)
+          const fill = [...tr.chain, tr.dead, ...(tr.dead.per || [])].flatMap((c) => c.steps || []).filter((s) => s.tech === 'fillup');
+          if (fill.length && read <= 3 && fill.every((s) => s.reg === area && s.who.length === 1 && s.who[0] === i))
+            whole.set('fill', [...(whole.get('fill') || []), { reg: area, story: tr, read, fill: fill[0], out: cells.map((x) => [i, ...rc(x)]) }]);
         }
         add({ rule: 'area', i, reg: area, outside, story: tr, left: tr.left || [], out: cells.filter((x) => !keep.has(x)).map((x) => [i, ...rc(x)]) }, read);
         // (cut short only when the whole line of thought is a long one)
@@ -1752,7 +1861,10 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         settle({ kind: 'clue', owner: o, ci: ci ?? null, role: k.role || null }, min, can);
       }));
       const among = (fits) => p.suspects.map((q, j) => ({ j, at: [...evident[j]].filter((x) => fits(j, x)) })).filter((q) => q.at.length);
-      for (const { k, test, min } of demandsOf(p)) settle({ kind: 'demand', rule: ruleRef(k), role: k._role || null, test, min }, min, among((j, x) => evalSelf(p, test, j, x, M, p.suspects.length)));
+      // (and the other way round: with only just enough areas left, each of them has somebody)
+      const count = areaCount(p, rulesFor(p, M), evident);
+      const taken = count && count.open.size === count.need ? [...count.open].map((reg) => ({ k: count.rule, test: { type: 'in', region: reg }, min: 1 })) : [];
+      for (const { k, test, min } of [...demandsOf(p), ...taken]) settle({ kind: 'demand', rule: ruleRef(k), role: k._role || null, test, min }, min, among((j, x) => evalSelf(p, test, j, x, M, p.suspects.length)));
       for (const [axis, size] of [[0, p.rows], [1, C]]) if (size === p.suspects.length || lineNeeds[axis])
         for (let line = 0; line < size; line++) if ((size === p.suspects.length || lineNeeds[axis].must.has(line)) && !placed.some((q) => q && q[axis] === line)) settle({ kind: 'line', axis, line, ...(lineNeeds[axis] ? { tight: lineNeeds[axis].tell } : {}) }, 1, among((j, x) => rc(x)[axis] === line));
       fillsTogether();
@@ -1768,6 +1880,9 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (per.size > 2) for (const [area] of per) groups.push({ area, outside: true, cells: [...evident[i]].filter((x) => areaOf(x) !== area) });
       const whole = new Map(); // (areas that are out for the same reason: told as one rule)
       for (const g of groups) if (g.cells.length > 1 && worth(i, g.cells)) study(i, g, [Infinity], whole);
+      const filled = whole.get('fill') || [];
+      whole.delete('fill');
+      if (filled.length > 1) add({ rule: 'area', i, reg: filled[0].reg, more: filled, fill: filled[0].fill, outside: false, story: filled[0].story, left: [], out: filled.flatMap((x) => x.out) }, 1.5 + 0.5 * filled.length);
       for (const l of whole.values())
         if (l.length > 1) add({ rule: 'area', i, reg: l[0].reg, more: l, outside: false, story: l[0].story, left: [], out: l.flatMap((x) => x.out) }, Math.max(...l.map((x) => x.read)) + 0.5 * (l.length - 1));
     }
@@ -2353,7 +2468,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     const byWho = new Map();
     for (const w of lost) byWho.set(w.lostBy, [...(byWho.get(w.lostBy) || []), w]);
     const per = [...byWho].map(([j, ws]) => ({ j, cells: ws.map((w) => rc(w.cell)), steps: summarize(ws, rc, t.why) }));
-    out.dead = { ...(dd ? { demand: { rule: ruleRef(dd.k), role: dd.k._role || null, test: dd.test, min: dd.min } } : { line: { axis, line } }), per, steps: per.flatMap((x) => x.steps) };
+    out.dead = { ...(dd ? { demand: { rule: ruleRef(dd.k), role: dd.k._role || null, test: dd.test, min: dd.min, ...(dd.left ? { left: dd.left } : {}) } } : { line: { axis, line } }), per, steps: per.flatMap((x) => x.steps) };
     const need = new Set([...per.map((x) => x.j), ...mentions(out.dead.steps)]);
     for (let k = chain.length - 1; k >= 0; k--) if (need.has(chain[k].j)) mentions(chain[k].steps).forEach((j) => need.add(j));
     out.chain = chain.filter((c) => need.has(c.j));
@@ -2508,7 +2623,8 @@ function storyDeps(w, s, n, rc) {
     case 'empties': for (const q of w.tight.by) if (q !== s) d.push([q, null]); break;
     case 'rowNeed': all((x) => rc(x)[0] === w.line); break;
     case 'colNeed': all((x) => rc(x)[1] === w.line); break;
-    case 'full': for (const q of w.who) d.push([q, null]); break;
+    case 'full': case 'fillup': for (const q of w.who) if (q !== s) d.push([q, null]); break;
+    case 'voids': for (const o of w.occ) for (const q of o.who || []) if (q !== s) d.push([q, null]); break;
     case 'demand': all((x) => w.spots.some(([r, c]) => r === rc(x)[0] && c === rc(x)[1])); break;
     case 'groupRows': for (const q of w.group) d.push([q, (x) => !w.lines.includes(rc(x)[0])]); break;
     case 'groupCols': for (const q of w.group) d.push([q, (x) => !w.lines.includes(rc(x)[1])]); break;
@@ -2606,6 +2722,7 @@ function summarize(list, rc, whyAll = null) {
     if (w.tech === 'role') key += w.role + (w.holders.length ? '+' : '-');
     if (w.tech === 'support' || w.tech === 'needed') key += `/${w.role || ''}/${w.company ? 'c' : ''}/${w.ci}`;
     if (w.tech === 'rowNeed' || w.tech === 'colNeed') key += w.line;
+    if (w.tech === 'fillup') key += `${w.reg}/${w.axis}/${w.over}`;
     if (w.tech === 'empties') key += `${w.axis}/${w.sure ? w.line : ''}`;
     if (w.tech === 'demand') key += w.d + (w.own && !musts.has(w.d) ? JSON.stringify([w.own, w.taken]) : '');
     if (w.tech === 'groupRows' || w.tech === 'groupCols') key += w.group.join('-');
@@ -2647,7 +2764,8 @@ function mentions(steps) {
   const out = [];
   for (const st of steps) {
     if (st.js) out.push(...st.js);
-    if (st.tech === 'full') out.push(...st.who);
+    if (st.tech === 'full' || st.tech === 'fillup') out.push(...st.who);
+    if (st.tech === 'voids') out.push(...st.occ.flatMap((o) => o.who || []));
     if (st.group) out.push(...st.group);
     for (const f of ['owner', 'other']) if (Number.isInteger(st[f])) out.push(st[f]);
     if (st.others) out.push(...st.others);

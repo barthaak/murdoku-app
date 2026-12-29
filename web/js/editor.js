@@ -719,6 +719,7 @@ const RULES_HELP = `{"type":"on","what":"chair"}          staat op/in (ondergron
 {"type":"same","person":"Bob","test":{…}}    allebei wel of allebei niet …
 {"type":"differ","person":"Bob","test":{…}}  precies één van beiden …
 {"type":"emptyRow","n":2} {"type":"emptyCol","n":6}  rij/kolom leeg
+{"type":"emptyAreas","n":4}  precies 4 gebieden leeg (bij de regels)
 {"type":"offset","person":"@bandit","dr":6}  precies 6 rijen onder (dc = kolommen)
 {"type":"company","n":3,"gender":"m"}  alleen met precies 3 mannen
 {"type":"isRole","role":"bandit"}    is de bandiet (person "@bandit" = wie het is)

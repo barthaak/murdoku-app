@@ -98,6 +98,7 @@ Constraint types (use the terrain/object type names you defined; region refs are
   {"type":"same","person":"<name>","test":{...}}                  both or neither satisfy test, e.g. "he and Dalika were both at sea or both on land" = {"type":"same","person":"Dalika","test":{"type":"inKind","kind":"sea"}}
   {"type":"differ","person":"<name>","test":{...}}                exactly one of the two satisfies test
   {"type":"emptyRow","n":1-based} {"type":"emptyCol","n":1-based} nobody in that row/column
+  {"type":"emptyAreas","n":4}                                  exactly n areas are empty ("there was no empty room" = n 0); goes in "rules"
   {"type":"offset","person":"<name>","dr":6}  /  {"type":"offset","person":"<name>","dc":-3}
                                                                    my row minus their row is dr / my column minus theirs is dc. "exactly six rows below X" = dr 6; "exactly three columns left of X" = dc -3
   {"type":"company","n":3,"gender":"m"}                            exactly n OTHER people in my area (all of that gender when given). "alone with three men" = n 3, gender "m"

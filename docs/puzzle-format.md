@@ -53,6 +53,7 @@ zinnen als regels heeft), anders de hele aanwijzing.
 | `{"type":"only","test":{…}}` | de enige die aan `test` voldoet (bv. de enige naast een ton) |
 | `{"type":"same","person":"Bob","test":{…}}` / `differ` | allebei wel of allebei niet / precies één van beiden |
 | `{"type":"emptyRow","n":2}`, `{"type":"emptyCol","n":6}` | niemand in die rij / kolom |
+| `{"type":"emptyAreas","n":4}` | precies n gebieden zijn leeg (bij `rules`; 0 = geen leeg gebied) |
 | `{"type":"offset","person":"Bob","dr":6}` / `"dc":-3` | precies 6 rijen onder / 3 kolommen links van |
 | `{"type":"company","n":3,"gender":"m"}` | precies n anderen in mijn gebied (allemaal van dat geslacht) |
 | `{"type":"gender","is":"m"}`, `{"type":"isRole","role":"bandit"}` | is een man / heeft de rol |

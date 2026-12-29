@@ -906,6 +906,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       mark(generalStays(h));
       mark(h.drop.length ? generalGone(h) : [], 'gone');
       if (h.rule === 'lines') return `<p>${t('hGen2Lines', names(h.group), linesName(h), h.hidden, outNames(h))}</p>`;
+      if (h.rule === 'spots') return `<p>${onlyNeed(h.need)} ${t('hSpots2')}</p>`;
+      if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowd2')}</p>`;
+      if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFill2')}</p>`;
       if (h.rule === 'only') return `<p>${onlyNeed(h.need)} ${h.proofs.length ? t('hOnly2', names(h.could)) : t('hOnly2One', names(h.who))}</p>`;
       if (!h.drop.length) return `<p>${h.note ? `${t('hNote2', who)} ` : ''}${h.whole ? t('hAll2', who) : h.rule === 'area' ? (h.left.length ? t('hFact2Some', who, generalArea(h), h.outside) : t('hFact2', who, generalArea(h), h.outside)) : h.rule === 'full' ? t('hFact2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hFact2Blocks', nameOf(h.q), sqs(h.out.map(([, r, c]) => [r, c]).filter(([r, c], q, a) => a.findIndex((b) => b[0] === r && b[1] === c) === q)))}</p>`;
       return `<p>${h.whole ? t('hAll2', who) : h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.drop.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
@@ -1031,8 +1034,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       // one line of thought that clears many squares at once
       lookAt();
       if (L === 1) {
-        body = `<p>${h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' ? t('hOnly1', onlyNeed(h.need)) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
-        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
+        body = `<p>${h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' || h.rule === 'spots' ? t(h.rule === 'spots' ? 'hSpots1' : 'hOnly1', onlyNeed(h.need)) : h.rule === 'fills' ? (h.groups ? t('hCrowd1', linesName(h)) : t('hFill1', regName(h.reg))) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
+        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only', 'spots', 'fills'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
       } else {
         body = generalText(h);
         mark(h.note ? h.stay : generalStays(h));
@@ -1193,10 +1196,35 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const generalArea = (h, word = 'or') => (h.more ? joinWith(h.more.map((x) => regName(x.reg)), word) : regName(h.reg));
   // (the squares that fall away, without those that stay possible for the one it is about)
   const generalGone = (h) => (h.drop.length ? h.drop : h.out).map(([, r, c]) => [r, c]).filter(([r, c]) => h.rule !== 'only' || !h.at.some((q) => q[0] === r && q[1] === c));
-  const generalStays = (h) => (['blocks', 'lines', 'only'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
+  const generalStays = (h) => (['blocks', 'lines', 'only', 'spots', 'fills'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
   // "for Gaia's clue there has to be a bandit", "somebody has to be in row 10", "somebody has to stand beside a pot"
   const onlyNeed = (n) => (n.kind === 'clue' ? t('hOnlyClue', partRef(n.owner, n.ci), n.role ? roleOf(n.role) : '')
-    : n.kind === 'line' ? t('hOnlyLine', t(n.axis ? 'hColN' : 'hRowN', n.line + 1)) : `${cap(t('rDemand', demandWhat(n), n.min, demandQuote(n)))}.`);
+    : n.kind === 'line' ? `${t('hOnlyLine', t(n.axis ? 'hColN' : 'hRowN', n.line + 1))}${n.tight ? ` ${cap(tightText(n.tight))}.` : ''}` : `${cap(t('rDemand', demandWhat(n), n.min, demandQuote(n)))}.`);
+  // "exactly two rows stay empty, and those can only be rows 2, 4, 9 and 12 (clues of Filip and Igor)"
+  const tightText = (x) => t('hTight', x.k, t(x.axis ? 'colsWord' : 'rowsWord'), joinWith(x.may.map((l) => String(l + 1)), x.k === 1 && x.may.length > 1 ? 'or' : 'and'), x.by.length ? names(x.by) : '', x.may.length === x.k);
+  const lineOne = (l) => t(l.axis ? 'hColN' : 'hRowN', l.n + 1);
+  // "No area may be empty: so somebody is in A, in B and in C" once, and one line for every other group
+  const crowdLines = (h) => {
+    const same = new Map();
+    for (const g of h.groups) {
+      const d = g.kind === 'need' && g.need.kind === 'demand' && g.need.test.type === 'in' && g.need.min === 1;
+      const key = d ? `in${g.need.rule?.text || ''}` : g;
+      same.set(key, [...(same.get(key) || []), g]);
+    }
+    return [...same.values()].map((l) => {
+      const [g] = l;
+      if (l.length > 1) return t('hCrowdIn', joinWith(l.map((x) => regName(x.need.test.region)), 'and'), demandQuote(g.need));
+      if (g.kind === 'person') return t('hCrowdPerson', nameOf(g.i), t(g.axis ? 'hColN' : 'hRowN', joinWith(g.lines.map((x) => String(x + 1)), 'or')));
+      return g.kind === 'area' ? leastText(g) : onlyNeed(g.need);
+    });
+  };
+  const leastText = (h) => {
+    const l = h.least;
+    if (l.how === 'sure' && l.n === 1) return t('hFillOne', nameOf(l.who[0]), regName(h.reg));
+    if (l.how === 'lines') return t('hFillLines', linesName(l), regName(h.reg), l.n);
+    if (l.how === 'victim') return t('hFillVictim', nameOf(l.who[0]), regName(h.reg));
+    return l.how === 'with' ? t('hFillWith', nameOf(l.who[0]), regName(h.reg), partRef(l.who[0], l.ci), l.n) : t('hFillSure', names(l.who), regName(h.reg), l.n);
+  };
   const linesName = (h) => t(h.axis ? 'hColsN' : 'hRowsN', joinWith(h.lines.map((x) => String(x + 1)), 'and'));
   const outNames = (h) => names([...new Set((h.drop.length ? h.drop : h.out).map((o) => o[0]))]);
   // "Gaia is in the saloon in any case (her clue). Albert was with exactly one other person (his clue). So Albert and
@@ -1276,7 +1304,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const items = h.proofs.map((x) => `<li>${onlyItem(h, x)}</li>`);
       return `<p>${onlyNeed(h.need)} ${h.proofs.length ? onlyCould(h) : ''}</p>${items.length ? `<ul class="story">${items.join('')}</ul>` : ''}${onlyEnd(h)}`;
     }
-    if (h.rule === 'lines') return `<p>${t('hGenLines', names(h.group), linesName(h), h.hidden)}</p><p><b>${t('hGenLinesSo', outNames(h), h.hidden, new Set((h.drop.length ? h.drop : h.out).map((o) => o[0])).size > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    if (h.rule === 'spots') {
+      const l = h.line ? ` ${t('hSpotsLine', lineOne(h.line))}` : '';
+      const loose = h.cells.length ? ` ${t('hSpotsLoose', sqs(h.cells), !!h.line, h.cells.length > 1)}` : '';
+      return `<p>${onlyNeed(h.need)} ${t('hSpotsAt', h.at.length > 6 ? t('hYellowN', h.at.length) : sqs(h.at))}${l}${loose}</p><p><b>${t('hSpotsSo', outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    }
+    if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowdRows', h.lines.length, linesName(h))}</p><p><b>${t('hCrowdSo', linesName(h), outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFillRows', regName(h.reg), linesName(h), h.lines.length, t(h.axis ? 'colsWord' : 'rowsWord'))}</p><p><b>${t('hFillSo', regName(h.reg), linesName(h), outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    if (h.rule === 'lines') return `<p>${h.tight ? `${cap(tightText(h.tight))}. ` : ''}${t('hGenLines', names(h.group), linesName(h), h.hidden, !!h.tight)}</p><p><b>${t('hGenLinesSo', outNames(h), h.hidden, new Set((h.drop.length ? h.drop : h.out).map((o) => o[0])).size > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     if (h.rule === 'blocks') {
       const items = h.cells.map((x) => {
         const per = [['row', 'hSameRow'], ['col', 'hSameCol'], ['area', 'hSameArea']]
@@ -1717,8 +1752,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         case 'full': r = fullWhy(st, j); break;
         case 'victimMate': r = t('rVictimMate', nameOf(victimIdx)); break;
         case 'murderer': r = t('rMurderer', nameOf(j), nameOf(victimIdx)); break;
-        case 'rowNeed': r = t('rRowNeed', nameOf(j), st.line + 1); break;
-        case 'colNeed': r = t('rColNeed', nameOf(j), st.line + 1); break;
+        case 'empties': r = st.sure ? t('rEmptyLine', t(st.axis ? 'colWord' : 'rowWord', st.line + 1), tightText(st.tight)) : t('rEmptyMany', tightText(st.tight)); break;
+        case 'rowNeed': r = t('rRowNeed', nameOf(j), st.line + 1) + (st.tight ? `: ${tightText(st.tight)}` : ''); break;
+        case 'colNeed': r = t('rColNeed', nameOf(j), st.line + 1) + (st.tight ? `: ${tightText(st.tight)}` : ''); break;
         case 'groupRows': r = t('rGroup', names(st.group), t('rowsWord'), st.lines.map((x) => x + 1).join(', ')); break;
         case 'groupCols': r = t('rGroup', names(st.group), t('colsWord'), st.lines.map((x) => x + 1).join(', ')); break;
         default: break;
@@ -1826,8 +1862,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       case 'full': return t('hSupport', who, m, fullWhy(st, i));
       case 'victimMate': return t('hVictimMate', nameOf(victimIdx), m);
       case 'murderer': return t('hMurderer', who, nameOf(victimIdx));
-      case 'rowNeed': return t('hRowNeed', st.line + 1, who);
-      case 'colNeed': return t('hColNeed', st.line + 1, who);
+      case 'empties': return t('hSupport', who, m, reasons([st], i));
+      case 'rowNeed': return t('hRowNeed', st.line + 1, who) + (st.tight ? ` ${cap(tightText(st.tight))}.` : '');
+      case 'colNeed': return t('hColNeed', st.line + 1, who) + (st.tight ? ` ${cap(tightText(st.tight))}.` : '');
       case 'groupRows': return t('hGroup', names(st.group), t('rowsWord'), st.lines.map((x) => x + 1).join(', '), who);
       case 'groupCols': return t('hGroup', names(st.group), t('colsWord'), st.lines.map((x) => x + 1).join(', '), who);
       default: return '';

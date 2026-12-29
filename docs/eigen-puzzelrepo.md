@@ -39,6 +39,9 @@ mijn-puzzelrepo/
 ```
 
 - **`index.json`** is `{ "puzzles": ["eerste.json", "tweede.json"] }`. Alleen puzzels die hier staan, laadt de app.
+  Optioneel: `"revised": <tijd in ms>`. Een kopie die iemand vóór dat moment in de app bewerkte, verbergt de puzzel uit
+  de repo dan niet meer (zolang de gebieden en de verdachten gelijk zijn). Zet het op nu (`node -p "Date.now()"`) als je
+  bewerkingen van spelers in de repo hebt verwerkt.
 - **Een puzzelbestand** heeft het formaat uit [puzzle-format.md](puzzle-format.md). Houd het `id` gelijk zodra
   mensen ermee spelen: de voortgang hoort bij het `id`.
 - **Portretten** mogen in het puzzelbestand zelf staan (zo komen ze uit de app), of als los bestand, met in het

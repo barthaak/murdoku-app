@@ -279,9 +279,11 @@ export function deleteUserPuzzle(id) {
   notifyChange();
 }
 
+let revised = 0; // from index.json, see isOutdatedCopy
 export async function loadBuiltinPuzzles() {
   try {
     const idx = await (await fetch('puzzles/index.json', { cache: 'no-cache' })).json();
+    revised = Number(idx.revised) || 0;
     // all at once (not one after another): with a login in front of the site every request has its own wait
     const out = await Promise.all(idx.puzzles.map(async (f) => {
       try {
@@ -298,6 +300,17 @@ export async function loadBuiltinPuzzles() {
     console.warn('builtin puzzles not loaded', e);
     return [];
   }
+}
+
+// An own copy of a bundled puzzle (made by editing it) hides the bundled one, also every later correction and the
+// colours and drawings of the book. index.json can say `revised` (ms): all its puzzles were checked against the book
+// then, so an own copy from before that has nothing left to add and the bundled puzzle is shown again. The copy itself
+// stays stored, and an edit made after that date wins as always. Never when the areas or the suspects differ: the
+// progress belongs to those.
+export function isOutdatedCopy(own, bundled) {
+  const names = (p) => JSON.stringify((p.suspects || []).map((s) => s.name));
+  return !!bundled && (own.updatedAt || 0) < revised
+    && layoutSig(own) === layoutSig(bundled) && names(own) === names(bundled);
 }
 
 // The book's chapters and general rules (see chapters.js), or null when there are none.

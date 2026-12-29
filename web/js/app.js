@@ -10,7 +10,7 @@ import { downloadFiles, modal, message, h, toast, formatTime, ic } from './ui.js
 import { pullToSync } from './pull.js';
 import { noTapZoom } from './no-zoom.js';
 import {
-  loadSettings, saveSettings, loadUserPuzzles, saveUserPuzzle, deleteUserPuzzle, loadBuiltinPuzzles, loadBookChapters, newId,
+  loadSettings, saveSettings, loadUserPuzzles, saveUserPuzzle, deleteUserPuzzle, loadBuiltinPuzzles, isOutdatedCopy, loadBookChapters, newId,
   saveScanImages, loadScanImages, clearProgress, notifyChange, loadUserChapters, saveUserChapter, deleteUserChapter,
   currentProgress, isBusy, markOpened, recentOf, removeFromRecent, loadPlacements, setPlacement, clearPlacement, profileList, activeProfile, setActiveProfile, saveProfile, newProfile, deleteProfile,
   profileChosen, deviceHasProgress,
@@ -36,7 +36,11 @@ function allPuzzles() {
   const map = new Map();
   const hidden = new Set(settings.hiddenBuiltins || []);
   for (const b of builtins) if (!hidden.has(b.id)) map.set(b.id, b);
-  for (const u of Object.values(user)) map.set(u.id, { ...u, builtin: false, overridesBuiltin: builtins.some((b) => b.id === u.id) });
+  for (const u of Object.values(user)) {
+    const bundled = builtins.find((b) => b.id === u.id);
+    if (map.has(u.id) && isOutdatedCopy(u, bundled)) continue;
+    map.set(u.id, { ...u, builtin: false, overridesBuiltin: !!bundled });
+  }
   // the chapter folder the user moved a puzzle to (its rules come with it)
   const places = loadPlacements();
   for (const [id, pl] of Object.entries(places)) if (map.has(id)) map.set(id, { ...map.get(id), chapters: pl.chapters });

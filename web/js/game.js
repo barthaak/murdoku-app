@@ -924,6 +924,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       mark(h.drop.length ? generalGone(h) : [], 'gone');
       if (h.rule === 'lines') return `<p>${t('hGen2Lines', names(h.group), linesName(h), h.hidden, outNames(h))}</p>`;
       if (h.rule === 'spots') return `<p>${onlyNeed(h.need)} ${t('hSpots2')}</p>`;
+      if (h.rule === 'tied') return `<p>${t('hTied2', nameOf(h.m), joinWith(h.options.map((o) => String(o.line + 1)), 'or'), names(h.group.slice(1)), h.axis, h.group.length > 2)}</p>`;
+      if (h.rule === 'quota') return `<p>${quotaText(h)} ${t('hQuota2')}</p>`;
       if (h.rule === 'voids') return `<p>${t('hVoid2', takenAreas(h.step.occ))}</p>`;
       if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowd2')}</p>`;
       if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFill2')}</p>`;
@@ -1056,8 +1058,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       // one line of thought that clears many squares at once
       lookAt();
       if (L === 1) {
-        body = `<p>${h.rule === 'voids' ? t('hVoid1', h.step.n, h.step.rule?.text ? t('hQuote', clueHtml(h.step.rule.text)) : '') : h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' || h.rule === 'spots' ? t(h.rule === 'spots' ? 'hSpots1' : 'hOnly1', onlyNeed(h.need)) : h.rule === 'fills' ? (h.groups ? t('hCrowd1', linesName(h)) : t('hFill1', regName(h.reg))) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
-        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only', 'spots', 'fills', 'voids'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
+        body = `<p>${h.rule === 'tied' ? t('hTied1', names(h.group), tiedRefs(h)) : h.rule === 'quota' ? t('hQuota1', quotaText(h)) : h.rule === 'voids' ? t('hVoid1', h.step.n, h.step.rule?.text ? t('hQuote', clueHtml(h.step.rule.text)) : '') : h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' || h.rule === 'spots' ? t(h.rule === 'spots' ? 'hSpots1' : 'hOnly1', onlyNeed(h.need)) : h.rule === 'fills' ? (h.groups ? t('hCrowd1', linesName(h)) : t('hFill1', regName(h.reg))) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
+        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only', 'spots', 'fills', 'voids', 'tied', 'quota'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => cellsOf(x.reg)));
       } else {
         body = generalText(h);
         mark(h.note ? h.stay : generalStays(h));
@@ -1199,12 +1201,20 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const generalArea = (h, word = 'or') => (h.more ? joinWith(h.more.map((x) => regName(x.reg)), word) : regName(h.reg));
   // (the squares that fall away, without those that stay possible for the one it is about)
   const generalGone = (h) => (h.drop.length ? h.drop : h.out).map(([, r, c]) => [r, c]).filter(([r, c]) => h.rule !== 'only' || !h.at.some((q) => q[0] === r && q[1] === c));
-  const generalStays = (h) => (['blocks', 'lines', 'only', 'spots', 'fills'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
+  const generalStays = (h) => (['blocks', 'lines', 'only', 'spots', 'fills', 'tied', 'quota'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
   // "for Gaia's clue there has to be a bandit", "somebody has to be in row 10", "somebody has to stand beside a pot"
   const onlyNeed = (n) => (n.kind === 'clue' ? t('hOnlyClue', partRef(n.owner, n.ci), n.role ? roleOf(n.role) : '', n.min)
     : n.kind === 'line' ? `${t('hOnlyLine', t(n.axis ? 'hColN' : 'hRowN', n.line + 1))}${n.tight ? ` ${cap(tightText(n.tight))}.` : ''}` : `${cap(t('rDemand', demandWhat(n), n.min, demandQuote(n)))}.`);
   // "exactly two rows stay empty, and those can only be rows 2, 4, 9 and 12 (clues of Filip and Igor)"
   const tightText = (x) => t('hTight', x.k, t(x.axis ? 'colsWord' : 'rowsWord'), joinWith(x.may.map((l) => String(l + 1)), x.k === 1 && x.may.length > 1 ? 'or' : 'and'), x.by.length ? names(x.by) : '', x.may.length === x.k);
+  // "whichever it is, row 7 is taken": which clues tie those people together
+  const tiedRefs = (h) => joinWith(h.refs.map((r) => partRef(r.o, r.ci)), 'and');
+  const lineNo = (axis, ...l) => t(axis ? 'hColN' : 'hRowN', joinWith(l.map((x) => String(x + 1)), 'or'));
+  const linesOrOne = (h) => (h.lines.length > 1 ? linesName(h) : lineNo(h.axis, h.lines[0]));
+  // "exactly 2 people are hunter", "at most 3 people may stand beside a catapult"
+  const quotaText = (h) => (h.tasks ? t('hQuotaTasks', h.max, joinWith(h.tasks.map(roleOf), 'and'), h.exact)
+    : h.need.role ? t('hQuotaRole', h.max, roleOf(h.need.role), h.exact)
+      : t('hQuotaDo', h.max, demandWhat(h.need), demandQuote(h.need), h.exact));
   const lineOne = (l) => t(l.axis ? 'hColN' : 'hRowN', l.n + 1);
   // "No area may be empty: so somebody is in A, in B and in C" once, and one line for every other group
   const crowdLines = (h) => {
@@ -1436,6 +1446,17 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const l = h.line ? ` ${t('hSpotsLine', lineOne(h.line))}` : '';
       const loose = h.cells.length ? ` ${t('hSpotsLoose', sqs(h.cells), !!h.line, h.cells.length > 1)}` : '';
       return `<p>${onlyNeed(h.need)} ${t('hSpotsAt', h.at.length > 6 ? t('hYellowN', h.at.length) : sqs(h.at))}${l}${loose}</p><p><b>${t('hSpotsSo', outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    }
+    if (h.rule === 'tied') {
+      const items = h.options.map((o) => t('hTiedIf', nameOf(h.m), lineNo(h.axis, o.line), joinWith([
+        ...o.mates.filter((q) => q.lines.length === 1 && h.lines.includes(q.lines[0])).map((q) => t('hTiedAt', nameOf(q.j), lineNo(h.axis, q.lines[0]))),
+        ...(h.lines.includes(o.line) ? [t('hTiedSelf', lineNo(h.axis, o.line))] : [])], 'and')));
+      if (h.none.length) items.push(t('hTiedNone', nameOf(h.m), lineNo(h.axis, ...h.none), names(h.group.slice(1)), h.group.length > 2));
+      return `<p>${t('hTiedBy', names(h.group), tiedRefs(h))}</p><ul class="story">${items.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${t('hTiedSo', linesOrOne(h), joinWith(h.group.map(nameOf), h.lines.length > 1 ? 'and' : 'or'), outNames(h), h.lines.length > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    }
+    if (h.rule === 'quota') {
+      const items = [...(h.sure.length ? [t('hQuotaSure', names(h.sure), h.sure.length > 1)] : []), ...crowdLines(h).map((x) => `${x} ${t('hQuotaThere', h.max - h.sure.length > crowdLines(h).length)}`)];
+      return `<p>${quotaText(h)}</p><ul class="story">${items.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${t('hQuotaSo', h.max, outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     }
     if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowdRows', h.lines.length, linesName(h))}</p><p><b>${t('hCrowdSo', linesName(h), outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFillRows', regName(h.reg), linesName(h), h.lines.length, t(h.axis ? 'colsWord' : 'rowsWord'))}</p><p><b>${t('hFillSo', regName(h.reg), linesName(h), outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;

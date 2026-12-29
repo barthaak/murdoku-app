@@ -219,6 +219,7 @@ const demandCache = new WeakMap();
 function demandsOf(p) {
   if (demandCache.has(p)) return demandCache.get(p);
   const out = [];
+  out.caps = []; // (and the other side of it: no more than so many people do it)
   demandCache.set(p, out);
   const n = p.suspects.length;
   const own = (k) => !isRelational(k) && !usesRegionNames(p, k);
@@ -264,8 +265,13 @@ function demandsOf(p) {
         if (rs.every(Boolean)) allowed.push(total);
       }
       if (allowed.length && allowed[0] > 0) out.push({ k: rule, test, min: allowed[0] });
+      const max = allowed[allowed.length - 1];
+      if (allowed.length && max > 0 && max < n) out.caps.push({ k: rule, test, max, exact: allowed[0] === max });
     }
   }
+  // (every task has its own person: so all tasks together have just as many)
+  const tasks = out.caps.filter((d) => d.k._role);
+  if (tasks.length > 1) out.caps.push({ tasks: tasks.map((d) => d.k._role), test: { type: 'any', of: tasks.map((d) => d.test) }, max: tasks.reduce((a, d) => a + d.max, 0), exact: tasks.every((d) => d.exact) });
   return out;
 }
 
@@ -2270,6 +2276,103 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         go(0, [], 0, 0);
       }
     };
+    // g. "Whichever it is, row 7 is taken": two or three people tied together by their clues, who can only be in a few
+    // rows (columns). When one of those rows holds one of them every time, nobody else can be there.
+    const tied = () => {
+      const n = p.suspects.length;
+      const rules = rulesFor(p, M);
+      const links = new Map(); // ("a/b", a < b: every clue that ties those two)
+      rules.forEach((list, o) => list.forEach((r) => pairParts(r).forEach((k) => {
+        const refs = k._names ? [] : refsOf(p, k, M).filter((j) => j !== o);
+        if (refs.length !== 1) return;
+        const key = [o, refs[0]].sort((a, b) => a - b).join('/');
+        links.set(key, [...(links.get(key) || []), { o, j: refs[0], k, ci: srcOf.get(r) ?? null }]);
+      })));
+      const fits = (l, co, cj) => {
+        const memo = pairMemo(l.k, l.o, l.j, M, p.rows * C);
+        const slot = co * p.rows * C + cj;
+        if (!memo[slot]) {
+          const a = rc(co);
+          const b = rc(cj);
+          const pos = Array(n).fill(null);
+          pos[l.o] = a;
+          pos[l.j] = b;
+          memo[slot] = a[0] !== b[0] && a[1] !== b[1] && evalConstraint(p, l.k, l.o, pos, M) ? 1 : 2;
+        }
+        return memo[slot] === 1;
+      };
+      for (const m of todo) {
+        if (evident[m].size > 40) continue;
+        const near = todo.filter((j) => j !== m && links.has([m, j].sort((a, b) => a - b).join('/')));
+        if (!near.length) continue;
+        const lineSets = [0, 1].map((axis) => new Set([...evident[m]].map((x) => rc(x)[axis])));
+        if (Math.min(lineSets[0].size, lineSets[1].size) > 5) continue;
+        const withM = new Map(near.map((j) => {
+          const ls = links.get([m, j].sort((a, b) => a - b).join('/'));
+          return [j, new Map([...evident[m]].map((x) => [x, [...evident[j]].filter((y) => ls.every((l) => (l.o === m ? fits(l, x, y) : fits(l, y, x))))]))];
+        }));
+        const groups = [...near.map((j) => [j]), ...subsets(near, 2)];
+        for (const axis of [0, 1]) {
+          if (lineSets[axis].size > 5) continue;
+          const done = new Set(); // (lines a smaller group takes already)
+          for (const mates of groups) {
+            if (Date.now() > until) return;
+            // per row of m: the rows of the others then; a row of m where one of them has no place left is no option
+            const options = [...lineSets[axis]].sort((a, b) => a - b).map((l) => {
+              const at = [...evident[m]].filter((x) => rc(x)[axis] === l && mates.every((j) => withM.get(j).get(x).length));
+              return { line: l, at, mates: mates.map((j) => ({ j, lines: [...new Set(at.flatMap((x) => withM.get(j).get(x)).map((y) => rc(y)[axis]))].sort((a, b) => a - b) })) };
+            });
+            const real = options.filter((o) => o.at.length);
+            if (real.length < 2 || real.length > 4) continue;
+            const lines = [...new Set(real.flatMap((o) => [o.line, ...o.mates.flatMap((q) => q.lines)]))]
+              .filter((l) => !done.has(l) && real.every((o) => o.line === l || o.mates.some((q) => q.lines.length === 1 && q.lines[0] === l)))
+              .sort((a, b) => a - b);
+            if (!lines.length) continue;
+            const used = mates.filter((j) => lines.some((l) => real.some((o) => o.line !== l && o.mates.some((q) => q.j === j && q.lines.length === 1 && q.lines[0] === l))));
+            if (used.length < mates.length) continue;
+            lines.forEach((l) => done.add(l));
+            const all = [m, ...mates];
+            const out = todo.filter((j) => !all.includes(j)).flatMap((j) => [...evident[j]].filter((x) => lines.includes(rc(x)[axis])).map((x) => [j, ...rc(x)]));
+            const at = [...new Set([...real.flatMap((o) => o.at), ...real.flatMap((o) => o.at.flatMap((x) => mates.flatMap((j) => withM.get(j).get(x))))])].map(rc);
+            const refs = [...new Map(mates.flatMap((j) => links.get([m, j].sort((a, b) => a - b).join('/')).map((l) => [`${l.o}/${l.ci}`, { o: l.o, ci: l.ci }]))).values()];
+            if (out.length) add({ rule: 'tied', axis, lines, m, group: all, refs, options: real.map(({ line, mates: q }) => ({ line, mates: q })), none: options.filter((o) => !o.at.length).map((o) => o.line), at, out }, 1.5 + 0.5 * real.length * mates.length + 0.5 * (options.length - real.length));
+          }
+        }
+      }
+    };
+    // h. "Only three people have a task, and Ana, Bo and Edda each have one": then nobody else can be on such a square.
+    // Also when it isn't known yet who somebody is: "the four corners are out, so the four edges hold four people at sea"
+    const quota = () => {
+      for (const { k, test, max, tasks, exact } of demandsOf(p).caps) {
+        const does = evident.map((set, j) => new Set([...set].filter((x) => evalSelf(p, test, j, x, M, p.suspects.length))));
+        const sure = p.suspects.map((s, j) => j).filter((j) => evident[j].size && does[j].size === evident[j].size);
+        if (sure.length > max) continue;
+        const more = crowds.filter((g) => g.kind !== 'person' && g.at.some((l) => l.length) && g.at.every((l, j) => l.every((x) => does[j].has(x)))).map((g) => ({ ...g }));
+        for (const [axis, size] of [[0, p.rows], [1, C]]) for (let line = 0; line < size; line++) {
+          if (!(size === p.suspects.length || lineNeeds[axis]?.must.has(line)) || placed.some((q) => q && q[axis] === line)) continue;
+          const at = evident.map((set) => [...set].filter((x) => rc(x)[axis] === line));
+          if (at.every((l, j) => l.every((x) => does[j].has(x)))) more.push({ kind: 'need', need: { kind: 'line', axis, line, ...(lineNeeds[axis] ? { tight: lineNeeds[axis].tell } : {}) }, n: 1, at });
+        }
+        const cells = more.map((g) => new Set(g.at.flat()));
+        const base = new Set(sure.flatMap((j) => [...evident[j]]));
+        let best = sure.length === max ? [] : null;
+        const go = (from, set, n) => {
+          if (best || Date.now() > until) return;
+          if (n === max) { best = set; return; }
+          if (set.length === 4) return;
+          for (let q = from; q < more.length; q++) {
+            if (n + more[q].n > max || [...cells[q]].some((x) => base.has(x) || set.some((g) => cells[g].has(x)))) continue;
+            go(q + 1, [...set, q], n + more[q].n);
+          }
+        };
+        go(0, [], sure.length);
+        if (!best) continue;
+        const out = todo.filter((j) => !sure.includes(j)).flatMap((j) => [...does[j]].filter((x) => !best.some((g) => more[g].at[j].includes(x))).map((x) => [j, ...rc(x)]));
+        const groups = best.map((g) => { const { at, ...rest } = more[g]; return rest; });
+        const at = [...new Set([...sure.flatMap((j) => [...evident[j]]), ...best.flatMap((g) => [...cells[g]])])].map(rc);
+        if (out.length) add({ rule: 'quota', need: { kind: 'demand', rule: k ? ruleRef(k) : null, role: k?._role || null, test, min: max }, tasks: tasks || null, max, exact, sure, groups, at, out }, 1.5 + (sure.length > 3 ? 0.5 : 0) + 0.75 * groups.length);
+      }
+    };
     const settle = (need, min, can) => {
       if (need.kind !== 'line' && can.length) crowds.push({ kind: 'need', need, n: min, at: p.suspects.map((q, j) => can.find((c) => c.j === j)?.at || []) });
       if (min === 1) reserve(need, can);
@@ -2324,6 +2427,8 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       for (const { k, test, min } of [...demandsOf(p), ...taken]) settle({ kind: 'demand', rule: ruleRef(k), role: k._role || null, test, min }, min, among((j, x) => evalSelf(p, test, j, x, M, p.suspects.length)));
       for (const [axis, size] of [[0, p.rows], [1, C]]) if (size === p.suspects.length || lineNeeds[axis])
         for (let line = 0; line < size; line++) if ((size === p.suspects.length || lineNeeds[axis].must.has(line)) && !placed.some((q) => q && q[axis] === line)) settle({ kind: 'line', axis, line, ...(lineNeeds[axis] ? { tight: lineNeeds[axis].tell } : {}) }, 1, among((j, x) => rc(x)[axis] === line));
+      quota();
+      tied();
       fillsTogether();
     }
     const people = todo.filter((i) => !toNote || (!notes[i]?.size && evident[i].size <= 50))

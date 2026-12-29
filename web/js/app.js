@@ -217,9 +217,12 @@ function showHome() {
   };
   // selecting adds a step to the history (same address), so the phone's back button / Esc first ends the selection
   let selStep = false;
+  // Ending the selection goes back that step, and the browser would then scroll to where the selection began: not
+  // while selecting ('manual', set before the step), only for the other pages (a moment after going back).
+  const keepScroll = () => setTimeout(() => { if (!selStep) history.scrollRestoration = 'auto'; }, 300);
   const setSelecting = (on) => {
-    if (on && !selecting && !selStep) { history.pushState({ murdokuSel: 1, murdokuDepth: navDepth }, '', location.href); selStep = true; }
-    if (!on && selStep) { selStep = false; history.back(); }
+    if (on && !selecting && !selStep) { history.scrollRestoration = 'manual'; history.pushState({ murdokuSel: 1, murdokuDepth: navDepth }, '', location.href); selStep = true; }
+    if (!on && selStep) { selStep = false; history.back(); keepScroll(); }
     selecting = on;
     if (!on) sel.clear();
     showSel();
@@ -229,7 +232,7 @@ function showHome() {
     if (sel.has(id)) sel.delete(id); else sel.add(id);
     if (sel.size) showSel(); else setSelecting(false);
   };
-  const onPop = () => { if (selStep) { selStep = false; if (selecting) { selecting = false; sel.clear(); showSel(); } } };
+  const onPop = () => { if (selStep) { selStep = false; keepScroll(); if (selecting) { selecting = false; sel.clear(); showSel(); } } };
   const onEsc = (e) => { if (e.key === 'Escape' && selecting && !document.querySelector('.modal-back')) setSelecting(false); };
   addEventListener('popstate', onPop);
   addEventListener('keydown', onEsc);

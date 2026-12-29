@@ -1,4 +1,4 @@
-import { terrainStyle, objectIcon, objectShapeSvg, shipSvg, isDoorway, isWindow, doorwaySvg, wallWindowSvg, hasIcon, fitIconSvg } from './art.js';
+import { terrainStyle, terrainKind, objectIcon, objectShapeSvg, shipSvg, isDoorway, isWindow, doorwaySvg, wallWindowSvg, hasIcon, fitIconSvg } from './art.js';
 import { labelCell } from './model.js';
 import { BOAT_KINDS } from './solver.js';
 
@@ -310,14 +310,20 @@ export function shipRegions(p) {
     const w = c1 - c0 + 1;
     const h = r1 - r0 + 1;
     if (cells.length !== w * h) continue;
-    // terrain around the ship (shown outside the curved hull)
-    const count = {};
-    for (let r = r0 - 1; r <= r1 + 1; r++)
-      for (let c = c0 - 1; c <= c1 + 1; c++) {
-        if (r < 0 || c < 0 || r >= p.rows || c >= p.cols || p.cells[r][c].r === reg.id) continue;
-        const k = JSON.stringify([p.cells[r][c].t, p.cells[r][c].tc || null, p.cells[r][c].tl || null]);
-        count[k] = (count[k] || 0) + 1;
+    // what shows outside the curved hull: the water it lies in, so the most common water right around it, else (a ship
+    // moored between land) the nearest water. Only a ship in a puzzle without any water lies on the land around it.
+    const near = []; // [distance in squares, terrain]
+    for (let r = 0; r < p.rows; r++)
+      for (let c = 0; c < p.cols; c++) {
+        const cell = p.cells[r][c];
+        if (cell.hole || cell.r === reg.id) continue;
+        near.push([Math.max(r0 - r, r - r1, c0 - c, c - c1), JSON.stringify([cell.t, cell.tc || null, cell.tl || null]), terrainKind(cell.t) === 'water']);
       }
+    const water = near.filter((x) => x[2]);
+    const from = water.length ? water : near;
+    const dist = from.reduce((m, x) => Math.min(m, x[0]), Infinity);
+    const count = {};
+    for (const [d, k] of from) if (d === dist) count[k] = (count[k] || 0) + 1;
     const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
     const [around, aroundColor, aroundLook] = top ? JSON.parse(top) : ['water', null, null];
     // the deck takes the colour the puzzle gives the boat's own squares

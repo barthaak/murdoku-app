@@ -1,5 +1,6 @@
 import { normalizePuzzle } from './model.js';
 import { buildBoard, esc } from './board.js';
+import { thumbQueue, pruneThumbs } from './thumbs.js';
 import { mountGame } from './game.js';
 import { mountEditor } from './editor.js';
 import { prepareImage, scanPuzzle, recheckPuzzle, imageFromDataUrl, testApiKey, scanChapter, maxScanCost, appScanFiles, appScanPrompt, checkAppAnswer, finishAppScan, repairText, appChapterPrompt, appChapterFiles, chapterFromText, maxChapterCost } from './scanner.js';
@@ -258,7 +259,8 @@ function showHome() {
     refresh();
   });
 
-  // one card per puzzle; the little board is only drawn once its folder is open
+  // one card per puzzle; the cards of a folder are made when it opens, their little boards are pictures (thumbs.js)
+  const thumbs = thumbQueue((el2, p) => buildBoard(el2, p, { small: true, regionLabel: () => '' }));
   const card = (raw, { inRecent = false } = {}) => {
     const prog = currentProgress(raw);
     const solved = !!prog?.solved;
@@ -276,7 +278,7 @@ function showHome() {
     c.draw = () => {
       if (c.drawn) return;
       c.drawn = true;
-      try { buildBoard(c.querySelector('.pcard-board'), p, { small: true, regionLabel: () => '' }); } catch (e) { console.warn(e); }
+      thumbs.add(c.querySelector('.pcard-board'), raw.id, p);
     };
     // the whole card opens the puzzle (or, while selecting, toggles it); the buttons do their own thing
     c.addEventListener('click', (e) => {
@@ -333,6 +335,7 @@ function showHome() {
   document.addEventListener('pointerup', cancelPress);
   document.addEventListener('pointercancel', cancelPress);
   current = { back() { if (!selecting) return false; setSelecting(false); return true; }, destroy() {
+    thumbs.stop();
     removeEventListener('popstate', onPop);
     removeEventListener('keydown', onEsc);
     cancelPress();
@@ -402,21 +405,25 @@ function showHome() {
       <div class="h-grid"></div></details>`);
     const grid = folder.querySelector('.h-grid');
     if (!items.length) grid.appendChild(h(`<p class="muted f-empty">${t('emptyFolder')}</p>`));
-    const cards = items.map(card);
-    cards.forEach((c) => grid.appendChild(c));
-    const drawAll = () => cards.forEach((c) => c.draw());
+    let filled = false;
+    const fill = () => {
+      if (filled) return;
+      filled = true;
+      for (const raw of items) { const c = card(raw); c.classList.toggle('sel', sel.has(raw.id)); grid.appendChild(c); c.draw(); }
+    };
     folder.querySelector('.f-edit')?.addEventListener('click', async (e) => {
       e.preventDefault();
       if (await editChapter(ch)) refresh();
     });
     folder.addEventListener('toggle', () => {
       folder.querySelector('.f-icon').textContent = folder.open ? '📂' : '📁';
-      if (folder.open) { openSet.add(key); drawAll(); } else openSet.delete(key);
+      if (folder.open) { openSet.add(key); fill(); } else openSet.delete(key);
       saveOpen();
     });
-    if (openSet.has(key)) folder.open = true;
+    if (openSet.has(key)) { fill(); folder.open = true; }
     listEl.appendChild(folder);
   }
+  pruneThumbs(list.map((x) => x.id));
 }
 
 // ---------------- game / editor ----------------

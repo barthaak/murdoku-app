@@ -110,14 +110,16 @@ textarea.bad { border-color: #d33; background: #fff0f0; }
 .pcard.busy { border-color: #e0a13a; box-shadow: 0 3px 0 #e0a13a; }
 .pcard-frame { position: relative; }
 /* the little board keeps its own layers (walls, objects, labels) to itself, so the check mark, stamp and ribbon on the card always lie on top */
-.pcard-board { position: relative; z-index: 0; isolation: isolate; }
+.pcard-board { width: 100%; position: relative; z-index: 0; isolation: isolate; }
 .pcard-stamp, .pcard-check { z-index: 10; }
 .pcard-stamp { position: absolute; inset: 0; margin: auto; width: 3.4em; height: 3.4em; border-radius: 50%; background: #3a9d5d; color: #fff; font-size: 1.5em; font-weight: 900; display: flex; align-items: center; justify-content: center; border: 4px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.25); transform: rotate(-12deg); pointer-events: none; }
 .tag.busy { border-color: #e0a13a; color: #a3660f; background: #fff4e0; }
 .pcard { cursor: pointer; }
 .pcard .board.small { touch-action: manipulation; pointer-events: none; }
 .pcard-frame { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
-.pcard .board { width: min(100%, calc(100% * var(--cols) / var(--rows))); }
+.pcard .board, .board-pic { width: min(100%, calc(100% * var(--cols) / var(--rows))); }
+.board-pic { display: block; aspect-ratio: var(--cols) / var(--rows); margin: auto; pointer-events: none; }
+.board-pic:not([src]) { background: #8882; border-radius: 6px; } /* its place, until the picture is there */
 .pcard-info { display: flex; flex-direction: column; gap: .3rem; flex: 1; }
 .tags { display: flex; gap: .3rem; flex-wrap: wrap; }
 .tag { font-size: .75em; font-weight: 700; text-transform: uppercase; border: 1.5px solid #7aa0d8; color: #3d6db3; border-radius: 6px; padding: .05em .45em; background: #eef4ff; }

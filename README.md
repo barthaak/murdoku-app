@@ -370,7 +370,7 @@ web/                    de app (statische bestanden, geen build-stap)
   js/sync.js            synchroniseren met de gist
   js/chapters.js        hoofdstukregels (de gegevens zelf staan bij de puzzels)
   js/i18n.js            alle teksten, Nederlands en Engels
-  js/model.js, board.js, art.js, ui.js, tutorial.js, …
+  js/model.js, board.js, thumbs.js, art.js, ui.js, tutorial.js, …
   puzzles/              niet in de repo: de puzzels uit de puzzelrepo (zie scripts/puzzles.mjs)
 functions/api/gh/       Cloudflare-functie: synchroniseren via de site, met het token als geheim
 docs/

@@ -94,7 +94,7 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
       if (!cell.occ) d.classList.add('noocc');
       const regObj = p.regions.find((x) => x.id === cell.r);
       if (!me && regObj && isBoatKind(regObj)) d.classList.add('boatcell');
-      if (regObj && (regObj.tags || []).some((x) => /^(noble|nobles|edel|edelen|adel)$/i.test(x))) d.classList.add('noblecell');
+      if (regObj && isNoble(regObj)) d.classList.add('noblecell');
       d.innerHTML = '<div class="wall"></div><div class="notes"></div><div class="xmark"></div><div class="piece"></div><div class="ring"></div>';
       grid.appendChild(d);
       row.push(d);
@@ -267,7 +267,7 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
     b.style.top = `${((lc[0] + 1) / p.rows) * 100}%`;
     b.textContent = name;
     // an area for nobles (chapter "De middeleeuwen") has a crown and a purple border, as in the book
-    if ((reg.tags || []).some((x) => /^(noble|nobles|edel|edelen|adel)$/i.test(x))) { b.classList.add('noble'); b.textContent = `♛\u2009${name}`; }
+    if (isNoble(reg)) { b.classList.add('noble'); b.textContent = `♛\u2009${name}`; }
     b.dataset.full = b.textContent;
     if (onLabelClick && !reg.name) b.addEventListener('click', (e) => { e.stopPropagation(); onLabelClick(reg, b); });
     // a shortened name ("Kamer van de…"): hover or tap shows the whole name for a moment, without marking the square
@@ -290,12 +290,13 @@ export function clueHtml(text) {
   return esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 }
 
-function isBoatKind(reg) {
+export const isNoble = (reg) => (reg.tags || []).some((x) => /^(noble|nobles|edel|edelen|adel)$/i.test(x));
+export function isBoatKind(reg) {
   return [reg.kind, ...(reg.tags || [])].some((k) => BOAT_KINDS.includes(String(k || '').toLowerCase()));
 }
 
 // Boat regions that exactly fill a rectangle get a drawn hull. Returns [{id, r0, c0, w, h, around}].
-function shipRegions(p) {
+export function shipRegions(p) {
   const out = [];
   for (const reg of p.regions) {
     if (!isBoatKind(reg)) continue;

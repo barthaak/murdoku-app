@@ -166,7 +166,7 @@ function rugBorder(a, same) {
 }
 
 // look: { pattern, color2 } of this terrain letter; same: which neighbours are the same rug (none = a loose square)
-export function terrainStyle(terrain, color, look, same) {
+export function terrainArt(terrain, color, look, same) {
   const kind = terrainKind(terrain);
   const def = kind && TERRAINS[kind];
   let bg = isColor(color) ? color : def?.color;
@@ -181,6 +181,10 @@ export function terrainStyle(terrain, color, look, same) {
   if (PATTERNS[look?.pattern]) art = PATTERNS[look.pattern](second || shade(bg, -0.16));
   else if (kind === 'carpet') art = rugBorder(second || shade(bg, -0.3), same || (() => false));
   else if (def) art = T[def.tex](second || shade(bg, -0.16), shade(bg, 0.45));
+  return { bg, art };
+}
+export function terrainStyle(terrain, color, look, same) { // the same as CSS
+  const { bg, art } = terrainArt(terrain, color, look, same);
   if (!art) return `background-color:${bg}`;
   return `background-color:${bg};background-image:${svgUrl(P(40, 40, art))};background-size:100% 100%`;
 }

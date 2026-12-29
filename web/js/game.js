@@ -1892,7 +1892,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     switch (st.tech) {
       case 'block': return st.lines ? `${cap(takenText(st.lines))}.` : t('hBlock', names(st.js));
-      case 'pair': return st.owner === i ? t('hPair', who, nameOf(st.other), m) : t('hPairOther', nameOf(st.owner), who, m);
+      case 'pair': {
+        // (a clue like "the column to the right was empty" concerns everybody, without being "about" anyone)
+        const about = (a, b) => (p.suspects[a].clue || '').includes(p.suspects[b].name);
+        if (st.owner === i) return t(about(i, st.other) ? 'hPair' : 'hPairAny', who, nameOf(st.other), m);
+        return about(st.owner, i) ? t('hPairOther', nameOf(st.owner), who, m) : t('hPairOtherAny', nameOf(st.owner), m);
+      }
       case 'clash': return t('hClash', names(st.others), nameOf(st.owner), who, m);
       case 'demand': return st.must ? `${cap(demandWhy(st, i))}.` : t('hSupport', who, m, demandWhy(st, i));
       case 'support': case 'needed': return t('hSupport', who, m, supportWhy(st, i) + asidesText(st));

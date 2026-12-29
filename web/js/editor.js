@@ -704,6 +704,10 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
 const RULES_HELP = `{"type":"on","what":"chair"}          staat op/in (ondergrond, object)
 {"type":"only","what":"sand"}        enige op ...
 {"type":"beside","what":"tree"}      naast object (zelfde gebied)
+{"type":"beside","what":"bed","dir":"west"}  direct links naast een bed (dir mag een lijst zijn)
+{"type":"beside","what":"window"}    voor een raam
+{"type":"sharedBeside","what":"tv","person":"Anna"}  naast dezelfde tv als Anna
+{"type":"besideArea","region":"Keuken"}  naast een muur met de keuken erachter ("empty":true = een leeg gebied)
 {"type":"beside","person":"Anna"}    naast persoon
 {"type":"in","region":"Keuken"}      in gebied (id of naam)
 {"type":"notIn","region":"B"}
@@ -712,14 +716,15 @@ const RULES_HELP = `{"type":"on","what":"chair"}          staat op/in (ondergron
 {"type":"edge"} {"type":"diagonal","person":"Bob"}
 {"type":"row","n":3} {"type":"col","n":1}   (1 = eerste)
 {"type":"dir","dir":"north","person":"Bob"}  ten noorden van
-{"type":"sameRow","person":"Bob"} {"type":"sameCol","person":"Bob"} {"type":"sameRow","what":"cactus"}
+{"type":"sameRow","person":"Bob"} {"type":"sameCol","person":"Bob"} {"type":"sameRow","what":"cactus"}  ("area":"same" / "other": in hetzelfde / een ander gebied)
 {"type":"with","person":"Bob"}       zelfde gebied
 {"type":"alone"}                     alleen in gebied
 {"type":"only","test":{…}}           de enige die … (bv. test = naast een ton)
 {"type":"same","person":"Bob","test":{…}}    allebei wel of allebei niet …
 {"type":"differ","person":"Bob","test":{…}}  precies één van beiden …
 {"type":"emptyRow","n":2} {"type":"emptyCol","n":6}  rij/kolom leeg
-{"type":"emptyAreas","n":4}  precies 4 gebieden leeg (bij de regels)
+{"type":"emptyAreas","n":4}  precies 4 gebieden leeg (bij de regels; "regions":["A","B"] = alleen deze gebieden tellen)
+{"type":"diffAreas","regions":["A","B"]}  in elk van deze gebieden een ander aantal personen
 {"type":"offset","person":"@bandit","dr":6}  precies 6 rijen onder (dc = kolommen)
 {"type":"company","n":3,"gender":"m"}  alleen met precies 3 mannen
 {"type":"isRole","role":"bandit"}    is de bandiet (person "@bandit" = wie het is)

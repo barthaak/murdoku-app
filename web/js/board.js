@@ -1,4 +1,4 @@
-import { terrainStyle, objectIcon, objectShapeSvg, shipSvg, isDoorway, doorwaySvg, hasIcon, fitIconSvg } from './art.js';
+import { terrainStyle, objectIcon, objectShapeSvg, shipSvg, isDoorway, isWindow, doorwaySvg, wallWindowSvg, hasIcon, fitIconSvg } from './art.js';
 import { labelCell } from './model.js';
 import { BOAT_KINDS } from './solver.js';
 
@@ -175,17 +175,20 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
     if (o.between || o.corner) {
       // on the line between its squares: a door in the wall between two squares, a cat on the crossing of four
       const d = document.createElement('div');
-      if (isDoorway(o.type, o.icon) && o.cells.length === 2) {
-        const vertical = r0 === r1; // side by side: the wall between them runs up and down
+      const win = isWindow(o.type, o.icon);
+      const one = o.cells.length === 1; // in the wall on one side of its square (the outer edge)
+      if ((win || isDoorway(o.type, o.icon)) && o.cells.length <= 2) {
+        const side = one ? ('tblr'.includes(o.side || '-') ? o.side : doorSide(p, r0, c0) || 't') : null;
+        const vertical = one ? side === 'l' || side === 'r' : r0 === r1; // side by side: the wall between them runs up and down
         const t = 0.34;
-        const x = vertical ? c1 - t / 2 : c0 + 0.1;
-        const y = vertical ? r0 + 0.1 : r1 - t / 2;
+        const x = vertical ? (side === 'r' ? c0 + 1 : c1) - t / 2 : c0 + 0.1;
+        const y = vertical ? r0 + 0.1 : (side === 'b' ? r0 + 1 : r1) - t / 2;
         d.className = 'obj doorway';
         d.style.left = `${(x / p.cols) * 100}%`;
         d.style.top = `${(y / p.rows) * 100}%`;
         d.style.width = `${((vertical ? t : 0.8) / p.cols) * 100}%`;
         d.style.height = `${((vertical ? 0.8 : t) / p.rows) * 100}%`;
-        d.innerHTML = doorwaySvg(vertical);
+        d.innerHTML = win ? wallWindowSvg(vertical) : doorwaySvg(vertical);
         d.title = o.label || o.type;
         doors.appendChild(d);
         continue;

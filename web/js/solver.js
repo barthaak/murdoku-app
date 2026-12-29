@@ -4,19 +4,27 @@
 // Suspect constraints are a small JSON DSL (see docs/puzzle-format.md):
 //   {type:'on', what}            cell terrain / object type / object id / object label matches
 //   {type:'only', what}          this suspect is on `what` and nobody else is
-//   {type:'beside', what|person} orthogonally adjacent AND in the same region; with n|min (what only): beside
+//   {type:'beside', what|person, dir?} (dir: only just north / west… of the thing, or a list of sides)
+//                              orthogonally adjacent AND in the same region; with n|min (what only): beside
 //                                exactly n / at least min different such things
 //   {type:'in', region} / {type:'notIn', region}   region id or (possibly unknown) region name
 //   {type:'inKind', kind}        region kind, e.g. 'island', 'room', 'water'
 //   {type:'edge'} {type:'row', n} {type:'col', n}   (1-based)
 //   {type:'dir', dir, person|what}  dir: north|south|east|west|northeast|... (strict, anywhere in that direction)
-//   {type:'sameRow'|'sameCol', person|what}  (what: an object somewhere in my row / column)
+//   {type:'sameRow'|'sameCol', person|what, area?}  (what: an object somewhere in my row / column; with area 'same' /
+//                                                   'other' only one in my own area / in another area)
 //   {type:'with', person}        same region as person
 //   {type:'alone'}               the only person in their region
 //   {type:'only', test:{...}}    this suspect satisfies `test` and nobody else does ("the only one beside a barrel")
 //   {type:'same', person, test}  both or neither satisfy `test` ("both at sea or both on land")
 //   {type:'differ', person, test} exactly one of the two satisfies `test`
-//   {type:'emptyAreas', n}   exactly n areas of the puzzle are empty (or min / max)
+//   {type:'emptyAreas', n, regions?}   exactly n areas of the puzzle (or of these regions) are empty (or min / max)
+//   {type:'diffAreas', regions?} no two areas (of these) hold the same number of people ("every bedroom had a
+//                                different number of people")
+//   {type:'sharedBeside', what, person}  beside the same thing as that person ("somebody else was beside the same tv"
+//                                = count min 1 of sharedBeside person @self)
+//   {type:'besideArea', region?, empty?}  against a wall with that area on the other side ("beside a wall of the kitchen");
+//                                empty: with an area on the other side where nobody was
 //   {type:'emptyRow', n} {type:'emptyCol', n}   nobody in that row/column (1-based; grids may be non-square)
 //   {type:'offset', person, dr?, dc?}  my row/col minus theirs ("exactly six rows below" = dr:6, "three columns left" = dc:-3)
 //   {type:'company', n, gender?}  exactly n other people in my region (all of that gender when given)
@@ -46,8 +54,8 @@
 //   'sea' = water/sea/ocean/lake/boat/ship regions (a ship lies on the sea), 'land' = every other region.
 
 export const KNOWN_TYPES = ['on', 'only', 'beside', 'in', 'notIn', 'inKind', 'corner', 'edge', 'row', 'col', 'dir',
-  'sameRow', 'sameCol', 'with', 'alone', 'same', 'differ', 'emptyRow', 'emptyCol', 'emptyAreas', 'offset', 'company', 'gender', 'isRole',
-  'isVictim', 'count', 'wall', 'diagonal', 'any', 'all', 'not'];
+  'sameRow', 'sameCol', 'with', 'alone', 'same', 'differ', 'emptyRow', 'emptyCol', 'emptyAreas', 'diffAreas', 'offset', 'company', 'gender', 'isRole',
+  'isVictim', 'sharedBeside', 'besideArea', 'count', 'wall', 'diagonal', 'any', 'all', 'not'];
 
 // One vocabulary for vessels (drawn as a hull, and "at sea") and for water areas, whatever word a scan uses.
 export const BOAT_KINDS = ['boat', 'ship', 'frigate', 'rowboat', 'yacht', 'galleon', 'canoe', 'schip', 'boot', 'sloep', 'fregat', 'kano', 'jacht'];
@@ -290,9 +298,9 @@ export function isRelational(k) {
   return v;
 }
 function isRelationalRaw(k) {
-  if (k.person) return true;
+  if (k.person || (k.type === 'besideArea' && k.empty)) return true;
   if ((k.type === 'sameRow' || k.type === 'sameCol') && k.what) return false;
-  if (['only', 'alone', 'with', 'sameRow', 'sameCol', 'same', 'differ', 'emptyRow', 'emptyCol', 'emptyAreas', 'offset', 'company', 'count'].includes(k.type)) return true;
+  if (['only', 'alone', 'with', 'sameRow', 'sameCol', 'same', 'differ', 'emptyRow', 'emptyCol', 'emptyAreas', 'diffAreas', 'offset', 'company', 'count'].includes(k.type)) return true;
   if (k.test && isRelational(k.test)) return true;
   if (k.type === 'any' || k.type === 'all') return (k.of || []).some(isRelational);
   if (k.type === 'not') return isRelational(k.of);
@@ -301,7 +309,7 @@ function isRelationalRaw(k) {
 
 export function usesRegionNames(p, k) {
   if (!k) return false;
-  if (k.type === 'in' || k.type === 'notIn') {
+  if (k.type === 'in' || k.type === 'notIn' || (k.type === 'besideArea' && k.region != null)) {
     return !p.regions.some((reg) => norm(reg.id) === norm(k.region) || (reg.name && norm(reg.name) === norm(k.region)));
   }
   if (k.type === 'any' || k.type === 'all') return (k.of || []).some((x) => usesRegionNames(p, x));
@@ -318,7 +326,7 @@ function decided(p, k, pos, mapping, others = false) {
   if (others) return pos.every(Boolean);
   const needAll = (x) => {
     if (!x) return false;
-    if (['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'count'].includes(x.type)) return true;
+    if (['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'diffAreas', 'count', 'besideArea'].includes(x.type)) return true;
     if (x.test && needAll(x.test)) return true;
     return (Array.isArray(x.of) ? x.of : x.of ? [x.of] : []).some(needAll);
   };
@@ -332,6 +340,15 @@ function decided(p, k, pos, mapping, others = false) {
   };
   walk(k);
   return refs.every((j) => j < 0 || pos[j]);
+}
+
+// The different things of this kind beside a square, in its own area (a long table counts once).
+function thingsBeside(p, r, c, what) {
+  const cell = cellAt(p, r, c);
+  return new Set(neighbors(p, r, c).filter(([rr, cc]) => {
+    const n = cellAt(p, rr, cc);
+    return n.r === cell.r && !(cell.oid && n.oid === cell.oid) && cellMatches(p, rr, cc, what);
+  }).map(([rr, cc]) => cellAt(p, rr, cc).oid ?? `${rr},${cc}`));
 }
 
 // pos: array of [r,c] or null per suspect. Unknown (null) positions make relational checks pass (optimistic).
@@ -366,6 +383,8 @@ export function evalConstraint(p, k, i, pos, mapping) {
         const n = cellAt(p, rr, cc);
         if (n.r !== cell.r) return false;
         if (cell.oid && n.oid === cell.oid) return false; // part of the object I'm standing on
+        // dir: on which side of the thing I am ("just left of a bed" = west; a list = one of these sides)
+        if (k.dir && ![].concat(k.dir).some((d) => dirOk(d, me, [rr, cc]))) return false;
         return cellMatches(p, rr, cc, k.what);
       });
       if (k.n == null && k.min == null) return near.length > 0;
@@ -449,10 +468,38 @@ export function evalConstraint(p, k, i, pos, mapping) {
     }
     case 'emptyAreas': {
       // (people not placed yet may each still fill one more area)
-      const used = new Set(pos.filter(Boolean).map((q) => cellAt(p, ...q).r)).size;
-      const most = p.regions.length - used;
+      // regions: only these areas count ("exactly two empty fitting rooms")
+      const among = k.regions && new Set(k.regions.map((x) => resolveRegion(p, x, mapping)));
+      const used = new Set(pos.filter(Boolean).map((q) => cellAt(p, ...q).r).filter((x) => !among || among.has(x))).size;
+      const most = (among ? among.size : p.regions.length) - used;
       const least = Math.max(0, most - pos.filter((q) => !q).length);
       return (k.n == null || (k.n >= least && k.n <= most)) && (k.min == null || most >= k.min) && (k.max == null || least <= k.max);
+    }
+    case 'diffAreas': {
+      // no two of these areas hold the same number of people (people not placed yet can still make up a difference)
+      const count = new Map((k.regions || p.regions.map((x) => x.id)).map((x) => [resolveRegion(p, x, mapping), 0]));
+      let free = 0;
+      for (const q of pos) {
+        const reg = q ? cellAt(p, ...q).r : null;
+        if (!q) free++; else if (count.has(reg)) count.set(reg, count.get(reg) + 1);
+      }
+      let last = -1;
+      for (const n of [...count.values()].sort((a, b) => a - b)) { last = Math.max(n, last + 1); free -= last - n; }
+      return free >= 0;
+    }
+    case 'sharedBeside': {
+      const j = personIndex(p, k.person, mapping);
+      if (j < 0 || j === i) return false;
+      const mine = thingsBeside(p, r, c, k.what);
+      return mine.size > 0 && (!pos[j] || [...thingsBeside(p, ...pos[j], k.what)].some((x) => mine.has(x)));
+    }
+    case 'besideArea': {
+      // on the other side of a wall of my square: this area, or (empty) an area with nobody in it
+      const id = k.region != null ? resolveRegion(p, k.region, mapping) : null;
+      return neighbors(p, r, c).some(([rr, cc]) => {
+        const n = cellAt(p, rr, cc);
+        return !n.hole && n.r !== cell.r && (id === null || n.r === id) && (!k.empty || !pos.some((q) => q && cellAt(p, ...q).r === n.r));
+      });
     }
     case 'emptyRow':
       return pos.every((q) => !q || q[0] !== k.n - 1);
@@ -503,7 +550,10 @@ export function evalConstraint(p, k, i, pos, mapping) {
       if (!k.person && k.what) {
         // an object somewhere in my row / column
         for (let i = 0; i < (k.type === 'sameRow' ? p.cols : p.rows); i++) {
-          if (k.type === 'sameRow' ? cellMatches(p, r, i, k.what) : cellMatches(p, i, c, k.what)) return true;
+          const [rr, cc] = k.type === 'sameRow' ? [r, i] : [i, c];
+          // area: 'same' = in my own area, 'other' = in another one ("a tv in his column, but in a different room")
+          if (k.area && (cellAt(p, rr, cc).r === cell.r) !== (k.area === 'same')) continue;
+          if (cellMatches(p, rr, cc, k.what)) return true;
         }
         return false;
       }
@@ -653,10 +703,11 @@ function selfOnly(p, test) {
   if (v !== undefined) return v;
   const ok = (x) => {
     if (!x || typeof x !== 'object') return true;
-    if (['only', 'alone', 'company', 'count', 'emptyRow', 'emptyCol', 'emptyAreas', 'same', 'differ'].includes(x.type)) return false;
+    if (['only', 'alone', 'company', 'count', 'emptyRow', 'emptyCol', 'emptyAreas', 'diffAreas', 'same', 'differ'].includes(x.type)) return false;
+    if (x.type === 'besideArea' && x.empty) return false;
     if (typeof x.person === 'string' && norm(x.person) !== '@self') return false;
     if (x.type === 'isRole') { const d = roleDef(p, x.role); if (!d || !d.members) return false; }
-    if ((x.type === 'in' || x.type === 'notIn') && usesRegionNames(p, x)) return false;
+    if (['in', 'notIn', 'besideArea'].includes(x.type) && usesRegionNames(p, x)) return false;
     if (x.test && !ok(x.test)) return false;
     return (Array.isArray(x.of) ? x.of : x.of ? [x.of] : []).every(ok);
   };
@@ -915,6 +966,53 @@ function solveInner(p, limit, until = 0) {
     pos[i] = null;
     return ok;
   };
+  // who needs company: "alone with two women" needs two women who can still get to that area, the victim one other
+  const needs = [];
+  p.suspects.forEach((sp, o) => {
+    if (sp.victim) needs.push({ o, n: 1 });
+    const add = (k) => {
+      if (k.type === 'company' && k.n > 0) needs.push({ o, n: k.n, gender: k.gender && norm(k.gender) });
+      if (k.type === 'all') (k.of || []).forEach(add);
+    };
+    (sp.constraints || []).forEach(add);
+  });
+  // with o on cell: can enough others (still) be in that area?
+  const companyComes = ({ o, n: want, gender }, cell, dom) => {
+    const reg = p.cells[cell[0]][cell[1]].r;
+    let have = 0;
+    for (let j = 0; j < n && have < want; j++) {
+      if (j === o || (gender && norm(p.suspects[j].gender) !== gender)) continue;
+      if (pos[j] ? p.cells[pos[j][0]][pos[j][1]].r === reg : dom[j].some((y) => p.cells[y[0]][y[1]].r === reg && y[0] !== cell[0] && y[1] !== cell[1])) have++;
+    }
+    return have >= want;
+  };
+  // clues that tie two people together ("four columns left of Henk"): for every square of the one, the squares of the
+  // other that go with it, worked out once (as bits), so a square that nothing goes with any more drops out early
+  const PAIR = ['with', 'offset', 'dir', 'sameRow', 'sameCol', 'beside', 'diagonal', 'same', 'differ'];
+  const W = (p.rows * C + 31) >> 5;
+  const maskOf = (cells) => { const m = new Int32Array(W); for (const y of cells) { const b = keyOf(y); m[b >> 5] |= 1 << (b & 31); } return m; };
+  const meets = (a, b) => { for (let w = 0; w < W; w++) if (a[w] & b[w]) return true; return false; };
+  const pairs = [];
+  p.suspects.forEach((sp, i) => {
+    for (const k of sp.constraints || []) {
+      if (!PAIR.includes(k.type) || typeof k.person !== 'string' || k.person.startsWith('@') || hidden(k)) continue;
+      if (k.test && (isRelational(k.test) || hidden(k.test))) continue;
+      const j = personIndex(p, k.person, null);
+      if (j < 0 || j === i) continue;
+      const two = Array(n).fill(null);
+      const ij = new Map();
+      const ji = new Map(cand[j].map((y) => [keyOf(y), new Int32Array(W)]));
+      for (const x of cand[i]) {
+        two[i] = x;
+        const fit = cand[j].filter((y) => { two[j] = y; return x[0] !== y[0] && x[1] !== y[1] && evalConstraint(p, k, i, two, mappings[0]); });
+        two[j] = null;
+        const b = keyOf(x);
+        ij.set(b, maskOf(fit));
+        for (const y of fit) ji.get(keyOf(y))[b >> 5] |= 1 << (b & 31);
+      }
+      pairs.push([i, j, ij], [j, i, ji]);
+    }
+  });
   let ticks = 0;
   const rec = (live) => {
     if (solutions.length >= limit || aborted) return;
@@ -940,6 +1038,21 @@ function solveInner(p, limit, until = 0) {
       if (pos[i]) continue;
       dom[i] = cand[i].filter((cell) => !usedR.has(cell[0]) && !usedC.has(cell[1]) && fitsFixed(i, cell, live) && fitsSome(i, cell, live, open));
       if (!dom[i].length) return;
+    }
+    for (let round = 0, changed = pairs.length > 0; changed && round < 3; round++) {
+      changed = false;
+      for (const [i, j, fit] of pairs) {
+        if (pos[i] || pos[j]) continue; // (with one of them placed the clue itself has been checked)
+        const m = maskOf(dom[j]);
+        const keep = dom[i].filter((x) => meets(fit.get(keyOf(x)), m));
+        if (!keep.length) return;
+        if (keep.length < dom[i].length) { dom[i] = keep; changed = true; }
+      }
+    }
+    for (const need of needs) {
+      if (pos[need.o]) { if (!companyComes(need, pos[need.o], dom)) return; continue; }
+      dom[need.o] = dom[need.o].filter((cell) => companyComes(need, cell, dom));
+      if (!dom[need.o].length) return;
     }
     // "count" clues ("a bandit stood right of Kate") only fail late when judged one placement at a time: check that
     // the people who could still make them true have a square left where they would

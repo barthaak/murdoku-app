@@ -135,6 +135,16 @@ const svg = (body) => `<svg viewBox='0 0 64 64' aria-hidden='true'>${body}</svg>
 const horseBody = (fill, mane) => `<path d='M21 40l-2 16h4l3-15M43 40l1 16h4l0-16' fill='${fill}' ${O} opacity='.8'/><path d='M12 31c0-6 6-9 14-9h14c4 0 6-2 7-6l3-8c1-2 4-3 6-1l6 9c1 2 0 4-2 4h-4l-3 10c-1 5-4 9-8 10l0 16h-4l-1-15H23l-2 15h-4l-1-16c-3-2-4-5-4-9z' fill='${fill}' ${O}/><path d='M49 9c-3 5-6 11-8 16' fill='none' stroke='${mane}' stroke-width='4' stroke-linecap='round'/><path d='M12 31c-4 2-6 9-5 15' fill='none' stroke='${mane}' stroke-width='4' stroke-linecap='round'/><circle cx='53' cy='13' r='1.5' fill='#3b2f29'/>`;
 
 const ICONS = {
+  gift: svg(`<rect x='10' y='26' width='44' height='30' rx='2' fill='#ee9db4' ${O}/><rect x='7' y='18' width='50' height='11' rx='2' fill='#f6bccb' ${O}/><rect x='27' y='18' width='10' height='38' fill='#cfe0ee' ${O}/><path d='M32 18C22 18 16 14 18 9c3-5 12-1 14 9zM32 18c10 0 16-4 14-9-3-5-12-1-14 9z' fill='#cfe0ee' ${O}/>`),
+  punchbag: svg(`<path d='M32 2v8M22 12l10-7 10 7' fill='none' ${O}/><path d='M18 16c0-4 6-6 14-6s14 2 14 6v38c0 4-6 6-14 6s-14-2-14-6z' fill='#e0382e' ${O}/><path d='M18 22c6 4 22 4 28 0M18 46c6 4 22 4 28 0' fill='none' stroke='#8f1f1a' stroke-width='3'/><path d='M25 28v14' stroke='#f58a80' stroke-width='4' stroke-linecap='round'/>`),
+  locker: svg(`<rect x='15' y='4' width='34' height='54' rx='2' fill='#7d90b5' ${O}/><rect x='20' y='9' width='24' height='44' rx='1' fill='#95a7c9' ${O}/><path d='M26 16h12M26 21h12M26 26h12' stroke='#3b2f29' stroke-width='2.5' stroke-linecap='round'/><circle cx='25' cy='36' r='3' fill='#e3c06a' ${O}/><path d='M20 58v3M44 58v3' ${O}/>`),
+  oil: svg(`<path d='M12 36c-3-8 6-14 14-11 3-7 16-7 19 0 8-3 13 5 8 11 4 7-4 12-12 9-6 5-14 5-19 1-8 2-13-4-10-10z' fill='#3a3a42' ${O}/><path d='M22 34c3-4 10-5 14-3' fill='none' stroke='#8f86b8' stroke-width='3' stroke-linecap='round'/><path d='M38 40c4 0 7-1 9-3' fill='none' stroke='#6fa0a8' stroke-width='3' stroke-linecap='round'/><circle cx='10' cy='20' r='3' fill='#3a3a42'/><circle cx='53' cy='52' r='3' fill='#3a3a42'/>`),
+  pump: svg(`<rect x='10' y='54' width='38' height='6' rx='2' fill='#8d9296' ${O}/><rect x='14' y='6' width='30' height='48' rx='4' fill='#e2705f' ${O}/><rect x='19' y='12' width='20' height='14' rx='2' fill='#dcecf3' ${O}/><path d='M23 17h12M23 21h8' stroke='#3b2f29' stroke-width='2'/><path d='M44 30h5c3 0 4 2 4 5v10c0 6 6 5 6 0V24l-7-8' fill='none' ${O}/><rect x='20' y='34' width='18' height='12' rx='2' fill='#c95747'/>`),
+  vase: svg(`<ellipse cx='32' cy='57' rx='16' ry='4' fill='#0002'/><path d='M22 14c0 6-12 10-12 24 0 12 10 19 22 19s22-7 22-19c0-14-12-18-12-24z' fill='#e3e7ec' ${O}/><ellipse cx='32' cy='13' rx='14' ry='6' fill='#f4f6f8' ${O}/><ellipse cx='32' cy='13' rx='8' ry='3' fill='#5d6670'/><path d='M11 34c12 6 30 6 42 0M12 42c12 6 28 6 40 0' fill='none' stroke='#8fa3bd' stroke-width='3'/>`),
+  towel: svg(`<rect x='8' y='12' width='48' height='40' rx='3' fill='#cbb9e6' ${O}/><rect x='14' y='18' width='36' height='28' rx='1' fill='none' stroke='#f3edfb' stroke-width='3'/><g fill='#f3edfb'><circle cx='24' cy='27' r='3'/><circle cx='40' cy='27' r='3'/><circle cx='32' cy='35' r='3'/></g>`),
+  lion: svg(`<path d='M44 40c10 2 14-4 13-12' fill='none' ${O}/><circle cx='57' cy='25' r='4' fill='#9c5f26' ${O}/><path d='M22 32h20c6 0 9 4 9 9l1 16h-6l-3-9H31l-2 9h-6l-3-12z' fill='#e6b35c' ${O}/><circle cx='20' cy='24' r='16' fill='#a8682b' ${O}/><circle cx='19' cy='25' r='10' fill='#f0c573' ${O}/><circle cx='15' cy='23' r='1.8' fill='#3b2f29'/><circle cx='23' cy='23' r='1.8' fill='#3b2f29'/><path d='M16 27h6l-3 3zM19 30v2M15 33c2 1 6 1 8 0' fill='#3b2f29' stroke='#3b2f29' stroke-width='1.6'/>`),
+  pumpkin: svg(`<path d='M31 18c0-6 2-10 7-12l3 4c-4 2-4 5-4 9z' fill='#5c8a3a' ${O}/><ellipse cx='17' cy='38' rx='12' ry='17' fill='#e07b2c' ${O}/><ellipse cx='47' cy='38' rx='12' ry='17' fill='#e07b2c' ${O}/><ellipse cx='32' cy='38' rx='15' ry='20' fill='#ef8f3c' ${O}/><path d='M18 34l7-6 3 8zM46 34l-7-6-3 8zM16 43c8 4 24 4 32 0-3 11-29 11-32 0z' fill='#3b2f29'/>`),
+  bin: svg(`<path d='M12 18h40l-5 40H17z' fill='#c98a4a' ${O}/><path d='M22 22l2 34M32 22v34M42 22l-2 34' stroke='#8d5a2e' stroke-width='2.5'/><ellipse cx='32' cy='17' rx='21' ry='7' fill='#5b4a3a' ${O}/><g fill='#a9bd62' ${O}><circle cx='24' cy='15' r='5'/><circle cx='37' cy='14' r='6'/></g>`),
   tree: svg(`<path d='M29 40h6l2 18h-10z' fill='#9b6b3f' ${O}/><circle cx='32' cy='26' r='18' fill='#6aa84f' ${O}/><circle cx='25' cy='21' r='5' fill='#8cc56d'/><circle cx='38' cy='30' r='3.5' fill='#8cc56d'/>`),
   pine: svg(`<path d='M29 48h6v10h-6z' fill='#9b6b3f' ${O}/><path d='M32 4L14 30h8L10 48h44L42 30h8z' fill='#4f8d4a' ${O}/>`),
   palm: svg(`<path d='M33 60c-3 0-5-1-5-3l2-24h5l3 24c0 2-2 3-5 3z' fill='#a8763f' ${O}/><g fill='#5c9b3a' ${O}><path d='M32 26C24 14 10 14 4 22c10-4 18-2 28 4z'/><path d='M32 26c8-12 22-12 28-4-10-4-18-2-28 4z'/><path d='M32 26C30 12 20 4 10 6c10 4 16 10 22 20z'/><path d='M32 26c2-14 12-22 22-20-10 4-16 10-22 20z'/></g><circle cx='29' cy='28' r='3' fill='#6b4a2a'/><circle cx='35' cy='28' r='3' fill='#6b4a2a'/>`),
@@ -317,7 +327,8 @@ const ALIAS = {
   rack: 'weaponrack', speerrek: 'weaponrack', steenpuin: 'rubble', puin: 'rubble', debris: 'rubble', mammoet: 'mammoth', beer: 'bear', aap: 'monkey', schelp: 'shell', wak: 'hole', 'ice hole': 'hole',
   papyrusstengels: 'papyrus', riet: 'papyrus', reed: 'papyrus', reeds: 'papyrus', waterlelie: 'lily', 'water lily': 'lily', lotus: 'lily', graan: 'grain', korenschoof: 'grain', wheat: 'grain', tarwe: 'grain',
   zandsteen: 'block', 'blok zandsteen': 'block', 'stone block': 'block', sfinx: 'sphinx', doodskist: 'coffin', gouderts: 'gold', goud: 'gold', 'gold ore': 'gold', nugget: 'gold', bloed: 'blood', 'plas bloed': 'blood',
-  katapult: 'catapult', huis: 'house', hut: 'house', weefgetouw: 'loom', tijdmachine: 'timemachine', 'time machine': 'timemachine', vaas: 'urn', vase: 'urn', amfoor: 'urn',
+  katapult: 'catapult', cadeau: 'gift', cadeautje: 'gift', present: 'gift', bokszak: 'punchbag', 'punching bag': 'punchbag', kluisje: 'locker', kluisjes: 'locker', olievlek: 'oil', olie: 'oil', 'oil spill': 'oil', benzinepomp: 'pump', tankstation: 'pump', 'gas pump': 'pump', 'petrol pump': 'pump',
+  handdoek: 'towel', leeuw: 'lion', pompoen: 'pumpkin', vuilnisbak: 'bin', prullenbak: 'bin', 'trash can': 'bin', 'garbage can': 'bin', trash: 'bin', huis: 'house', hut: 'house', weefgetouw: 'loom', tijdmachine: 'timemachine', 'time machine': 'timemachine', vaas: 'vase', amfoor: 'urn',
   stall: 'counter', stand: 'counter', kraam: 'counter', mijnkarretje: 'wagon', rijtuig: 'wagon', os: 'cow', bizons: 'bison',
   touw: 'rope', boek: 'book', books: 'book', boeken: 'book', edelsteen: 'gem', diamond: 'gem', diamant: 'gem', jewel: 'gem', sleutel: 'key', fles: 'bottle',
 };
@@ -442,6 +453,7 @@ export const OBJECT_NL = {
   clock: 'klok', mirror: 'spiegel', toilet: 'wc', bath: 'bad', sink: 'wasbak', fridge: 'koelkast', door: 'deur', window: 'raam', statue: 'beeld', fountain: 'fontein',
   well: 'put', grave: 'graf', skull: 'schedel', tent: 'tent', anchor: 'anker', cannon: 'kanon', wheel: 'stuurwiel', wagon: 'kar', car: 'auto', bicycle: 'fiets',
   umbrella: 'parasol', lifebuoy: 'reddingsboei', raft: 'vlot', boat: 'boot', rowboat: 'roeiboot', rope: 'touw', book: 'boek', gem: 'edelsteen', key: 'sleutel', bottle: 'fles', sun: 'zon', bow: 'boog', axe: 'bijl', camel: 'kameel', crocodile: 'krokodil', obelisk: 'obelisk', sarcophagus: 'sarcofaag', pillar: 'pilaar', puddle: 'modderplas', weaponrack: 'wapenrek', jug: 'kruik', boar: 'everzwijn', tiger: 'sabeltandtijger', wolf: 'wolf', bones: 'botten', coal: 'kolen', hammock: 'hangmat',
+  gift: 'cadeau', punchbag: 'bokszak', locker: 'kluisje', oil: 'olievlek', pump: 'benzinepomp', vase: 'vaas', towel: 'handdoek', lion: 'leeuw', pumpkin: 'pompoen', bin: 'vuilnisbak', crate: 'krat', rubble: 'puin', catapult: 'katapult', urn: 'urn',
 };
 
 // ---------------------------------------------------------------- multi-square furniture
@@ -457,6 +469,7 @@ function carpetDecor(g) {
 const PLATES = {
   table: { top: '#b98552', side: '#7d5530', grain: '#97683b' },
   carpet: { top: '#e3a94f', side: '#b07a2e', gap: 6, decor: carpetDecor },
+  towel: { top: '#cbb9e6', side: '#9a86bd', gap: 8, decor: carpetDecor },
   desk: { top: '#a8763f', side: '#6f4a24', grain: '#8a5f31' },
   counter: { top: '#9c6b3c', side: '#5f3f1f', grain: '#7d5530' },
   bench: { top: '#d99b5e', side: '#a8763f', grain: '#b97f45', gap: 14 },
@@ -669,6 +682,18 @@ function sphinxSvg(cells) {
 // table or a bed: never a saloon door or other chapter-specific style. `vertical`: the wall runs up and down.
 export function isDoorway(type, iconHint) {
   return (iconKey(iconHint) || iconKey(type)) === 'door';
+}
+export function isWindow(type, iconHint) {
+  return (iconKey(iconHint) || iconKey(type)) === 'window';
+}
+// a window in a wall, seen from above: a white frame with a pane of glass
+export function wallWindowSvg(vertical) {
+  const body = `<rect x='6' y='3' width='28' height='94' rx='7' fill='#fbfcfe' stroke='#3b2f29' stroke-width='4'/>`
+    + `<rect x='14' y='13' width='12' height='74' rx='4' fill='#bcd9ee' stroke='#3b2f29' stroke-width='2.5'/>`
+    + `<path d='M20 22V52' stroke='#fff' stroke-width='3.5' stroke-linecap='round'/>`;
+  return vertical
+    ? `<svg viewBox='0 0 40 100' preserveAspectRatio='none' aria-hidden='true'>${body}</svg>`
+    : `<svg viewBox='0 0 100 40' preserveAspectRatio='none' aria-hidden='true'><g transform='translate(100 0) rotate(90)'>${body}</g></svg>`;
 }
 export function doorwaySvg(vertical) {
   const body = `<rect x='9' y='0' width='22' height='100' fill='#f3ead6'/>`

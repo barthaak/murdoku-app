@@ -9,7 +9,7 @@
 // ("who is the bandit?"), shown by trying each possibility until it runs into a dead end.
 import { evalConstraint, isRelational, usesRegionNames, resolveRegion, nameMappings, cellAt, isHiddenRole, checkPlacement, solve } from './solver.js';
 
-const NEED_ALL = ['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'count'];
+const NEED_ALL = ['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'diffAreas', 'count'];
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 const kids = (k) => (Array.isArray(k.of) ? k.of : k.of ? [k.of] : []);
 
@@ -349,7 +349,7 @@ function emptyLines(p, rules, cands, reach, axis) {
 const voidCache = new WeakMap();
 function voidRule(p) {
   if (!voidCache.has(p)) {
-    const find = (k) => (k.type === 'emptyAreas' && k.n != null ? k : k.type === 'all' ? kids(k).map(find).find(Boolean) : null);
+    const find = (k) => (k.type === 'emptyAreas' && k.n != null && !k.regions ? k : k.type === 'all' ? kids(k).map(find).find(Boolean) : null);
     let hit = null;
     for (const s of p.suspects) for (const rule of s.constraints || []) { const k = hit ? null : find(rule); if (k) hit = { rule, n: k.n }; }
     voidCache.set(p, hit);

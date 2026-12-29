@@ -37,7 +37,9 @@ zinnen als regels heeft), anders de hele aanwijzing.
 |---|---|
 | `{"type":"on","what":"chair"}` | staat op/in (zat op een stoel, in het water, op een schip) |
 | `{"type":"only","what":"sand"}` | de enige op … |
-| `{"type":"beside","what":"tree"}` | naast een object: direct links/rechts/boven/onder **en** in hetzelfde gebied. Met `"n":2` / `"min":2`: naast (minstens) twee verschillende objecten |
+| `{"type":"beside","what":"tree"}` | naast een object: direct links/rechts/boven/onder **en** in hetzelfde gebied. Met `"n":2` / `"min":2`: naast (minstens) twee verschillende objecten. Met `"dir":"west"` (of een lijst): alleen direct links/… ervan. `"what":"window"` = voor een raam |
+| `{"type":"sharedBeside","what":"tv","person":"X"}` | naast precies hetzelfde object als X |
+| `{"type":"besideArea","region":"Keuken"}` | naast een muur met dat gebied aan de andere kant; met `"empty":true`: een gebied waar niemand was |
 | `{"type":"beside","person":"Anna"}` | naast een persoon (zelfde gebied) |
 | `{"type":"in","region":"Keuken"}` / `notIn` | in (niet in) een gebied |
 | `{"type":"inKind","kind":"island"}` | in een gebied van die soort of tag (op een eiland, in een kamer). `sea` = water- en boot/schipgebieden (een schip ligt op zee), `land` = alle andere |
@@ -47,13 +49,14 @@ zinnen als regels heeft), anders de hele aanwijzing.
 | `{"type":"isVictim"}` | is het slachtoffer (voor hoofdstukregels) |
 | `{"type":"row","n":1}`, `{"type":"col","n":3}` | in rij/kolom n (1 = eerste) |
 | `{"type":"dir","dir":"north","person":"Bob"}` | ten noorden/zuiden/oosten/westen (of `northeast`, …) van een persoon of object (`what`) |
-| `{"type":"sameRow"/"sameCol","person":"Bob"}` | zelfde rij / kolom; met `"what":"cactus"`: er staat zo'n object in mijn rij / kolom |
+| `{"type":"sameRow"/"sameCol","person":"Bob"}` | zelfde rij / kolom; met `"what":"cactus"`: er staat zo'n object in mijn rij / kolom (`"area":"same"` / `"other"`: in hetzelfde / een ander gebied) |
 | `{"type":"with","person":"Bob"}` | in hetzelfde gebied als |
 | `{"type":"alone"}` | alleen in zijn/haar gebied |
 | `{"type":"only","test":{…}}` | de enige die aan `test` voldoet (bv. de enige naast een ton) |
 | `{"type":"same","person":"Bob","test":{…}}` / `differ` | allebei wel of allebei niet / precies één van beiden |
 | `{"type":"emptyRow","n":2}`, `{"type":"emptyCol","n":6}` | niemand in die rij / kolom |
-| `{"type":"emptyAreas","n":4}` | precies n gebieden zijn leeg (bij `rules`; 0 = geen leeg gebied) |
+| `{"type":"emptyAreas","n":4}` | precies n gebieden zijn leeg (bij `rules`; 0 = geen leeg gebied); met `"regions":[…]` tellen alleen die gebieden |
+| `{"type":"diffAreas","regions":[…]}` | in geen twee van deze gebieden (zonder `regions`: alle) waren evenveel personen (bij `rules`) |
 | `{"type":"offset","person":"Bob","dr":6}` / `"dc":-3` | precies 6 rijen onder / 3 kolommen links van |
 | `{"type":"company","n":3,"gender":"m"}` | precies n anderen in mijn gebied (allemaal van dat geslacht) |
 | `{"type":"gender","is":"m"}`, `{"type":"isRole","role":"bandit"}` | is een man / heeft de rol |
@@ -83,4 +86,4 @@ editor of er precies één oplossing is. Die oplossing wordt gebruikt voor hints
   (bv. een taak bij taakvakken); precies `count` verdachten voldoen eraan.
 - Objecten: `{"type":"mark","label","color","icon","cells"}` = markering op vrije vakken (taakvak, Anubis-/Ra-vak);
   `{"on","what":"<label>"}` test erop staan. `{"between":true,"cells":[...]}` = ding op de lijn tussen vakken
-  (deur in een muur: altijd precies 2 aangrenzende vakken, één vak breed — een deur met 4 vakken wordt bij het laden teruggebracht tot het paar aan weerszijden van de muur; kat op een kruispunt: 4 vakken); die vakken blijven vrij en gelden als "naast" het ding.
+  (deur in een muur: altijd precies 2 aangrenzende vakken, één vak breed — een deur met 4 vakken wordt bij het laden teruggebracht tot het paar aan weerszijden van de muur; kat op een kruispunt: 4 vakken; een raam (`window`) net als een deur, en aan de buitenrand met één vak en `"side":"t|b|l|r"`); die vakken blijven vrij en gelden als "naast" het ding.

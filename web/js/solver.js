@@ -646,7 +646,8 @@ export function nameMappings(p) {
   let out = regionNameMappings(p);
   for (const role of (p.roles || []).filter(isHiddenRole)) {
     const key = '@' + norm(role.id);
-    const who = p.suspects.map((s, i) => i).filter((i) => !role.gender || norm(p.suspects[i].gender) === norm(role.gender));
+    const who = p.suspects.map((s, i) => i).filter((i) => (!role.gender || norm(p.suspects[i].gender) === norm(role.gender))
+      && (!role.among?.length || role.among.some((x) => norm(x) === norm(p.suspects[i].name))));
     const k = Math.max(1, role.count || 1);
     if (k === 1) out = out.flatMap((m) => who.map((i) => ({ ...m, [key]: i })));
     else {

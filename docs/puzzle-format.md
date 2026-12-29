@@ -18,7 +18,7 @@ Coördinaten zijn `[rij, kolom]`, beginnend bij 0 linksboven.
 | `regions` | `[{ id, name, kind, tags, labelCell, unlabeled }]`. `name: null` = onbekend (`???`). `kind`: `room`, `island`, `coast`, `water`, `boat`, … `tags`: extra soorten, bv. `["sea"]` of `["land"]`. `unlabeled: true` = gebied zonder gedrukt label. |
 | `unknownNames` | kandidaatnamen voor de `???`-gebieden; de speler wijst ze toe door op het label te tikken |
 | `synonyms` | woorden uit de aanwijzingen → ondergrond/object/soort, bv. `{"ton": "barrel"}` |
-| `roles` | verborgen rollen, bv. `[{ "id": "bandit", "name": "bandiet", "count": 3 }]`: precies `count` (standaard 1) verdachten hebben die rol |
+| `roles` | verborgen rollen, bv. `[{ "id": "bandit", "name": "bandiet", "count": 3 }]`: precies `count` (standaard 1) verdachten hebben die rol. Met `"among": [namen]` kan het alleen een van hen zijn |
 | `rules` | regels die voor elke verdachte gelden, bv. "alle bandieten waren alleen met een niet-bandiet" |
 | `objects` | `[{ type, label?, showLabel?, cells: [[r,c],…], occupiable }]`. `type` is een Engelse naam uit de iconenlijst (`OBJECT_TYPES` in `web/js/art.js`); Nederlandse woorden worden vertaald. Een `label` wordt alleen getoond met `showLabel: true`. |
 | `suspects` | `[{ name, gender, victim?, clue, portrait?, constraints: [...] }]` — precies één `victim: true` |

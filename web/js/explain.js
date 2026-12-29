@@ -84,8 +84,14 @@ function rulesFor(p, M) {
   byM.set(key, rules);
   return rules;
 }
+const needsAllCache = new WeakMap();
 function needsAll(k) {
-  if (!k) return false;
+  if (!k || typeof k !== 'object') return false;
+  let v = needsAllCache.get(k);
+  if (v === undefined) needsAllCache.set(k, (v = needsAllRaw(k)));
+  return v;
+}
+function needsAllRaw(k) {
   if (NEED_ALL.includes(k.type)) return true;
   if (k.test && needsAll(k.test)) return true;
   return kids(k).some(needsAll);
@@ -163,12 +169,23 @@ function victimPartialOk(p, pos) {
 
 // clues about one person alone are asked again and again too
 const unaryCache = new WeakMap();
-function evalSelf(p, k, i, x, M, n) {
+// (mk: a short name for what M says; whoever asks in a loop passes it, writing M out every time costs more than the answer)
+const mkNames = new Map();
+function mkOf(M) {
+  const key = JSON.stringify(M);
+  let v = mkNames.get(key);
+  if (v === undefined) mkNames.set(key, (v = mkNames.size));
+  return v;
+}
+function selfMemo(p, k, i, mk) {
   let m = unaryCache.get(k);
   if (!m) unaryCache.set(k, (m = new Map()));
-  const key = `${i}/${JSON.stringify(M)}`;
+  const key = `${i}/${mk}`;
   let a = m.get(key);
   if (!a) m.set(key, (a = new Uint8Array(p.rows * p.cols)));
+  return a;
+}
+function evalSelf(p, k, i, x, M, n, mk = mkOf(M), a = selfMemo(p, k, i, mk)) {
   if (!a[x]) {
     const pos = Array(n).fill(null);
     pos[i] = [Math.floor(x / p.cols), x % p.cols];
@@ -267,10 +284,10 @@ function forbidsEach(p, k, i, M) {
     return evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M);
   });
 }
-function pairMemo(k, i, j, M, cells, cache = pairCache) {
+function pairMemo(k, i, j, M, cells, cache = pairCache, mk = mkOf(M)) {
   let m = cache.get(k);
   if (!m) cache.set(k, (m = new Map()));
-  const key = `${i}/${j}/${JSON.stringify(M)}`;
+  const key = `${i}/${j}/${mk}`;
   let a = m.get(key);
   if (!a) m.set(key, (a = new Uint8Array(cells * cells)));
   return a;
@@ -280,6 +297,15 @@ function subsets(list, k, start = 0, cur = [], out = []) {
   if (cur.length === k) { out.push(cur.slice()); return out; }
   for (let x = start; x < list.length; x++) { cur.push(list[x]); subsets(list, k, x + 1, cur, out); cur.pop(); }
   return out;
+}
+
+// (the same open people come back all the time)
+const groupCache = new Map();
+function groupsOf(list, k) {
+  const key = `${k}/${list.join()}`;
+  let v = groupCache.get(key);
+  if (!v) { if (groupCache.size > 2000) groupCache.clear(); groupCache.set(key, (v = subsets(list, k))); }
+  return v;
 }
 
 // More rows (columns) than people: which of them stay empty? "Exactly two rows are empty; Filip's clue and Igor's clue
@@ -488,10 +514,19 @@ function openRoleNeeds(p, M, i) {
   return out;
 }
 
+// (row and column of every square, made once: this is asked millions of times)
+const squareTables = new WeakMap();
+function squaresOf(p) {
+  let t = squareTables.get(p);
+  if (!t) squareTables.set(p, (t = Array.from({ length: p.rows * p.cols }, (_, x) => Object.freeze([Math.floor(x / p.cols), x % p.cols]))));
+  return t;
+}
 function propagate(p, placed, start, M, live = []) {
   const n = p.suspects.length;
+  const mk = mkOf(M);
   const C = p.cols;
-  const rc = (x) => [Math.floor(x / C), x % C];
+  const at2 = squaresOf(p);
+  const rc = (x) => at2[x];
   const why = p.suspects.map(() => []);
   const rules = rulesFor(p, M);
   const unary = [];
@@ -501,13 +536,7 @@ function propagate(p, placed, start, M, live = []) {
     cand = p.suspects.map((s, i) => {
       const set = new Set();
       if (placed[i]) { set.add(placed[i][0] * C + placed[i][1]); unary.push(1); return set; }
-      for (let r = 0; r < p.rows; r++)
-        for (let c = 0; c < C; c++) {
-          if (!cellAt(p, r, c).occ || excluded[i]?.has(r * C + c)) continue;
-          const pos = Array(n).fill(null);
-          pos[i] = [r, c];
-          if (rules[i].flatMap(selfParts).every((k) => evalConstraint(p, k, i, pos, M))) set.add(r * C + c);
-        }
+      for (const x of unaryList(p, i, M, mk)) if (!excluded[i]?.has(x)) set.add(x);
       unary.push(set.size);
       return set;
     });
@@ -565,7 +594,7 @@ function propagate(p, placed, start, M, live = []) {
         if (ex)
           for (let j = 0; j < n; j++) {
             if (j === i) continue;
-            for (const x of prev[j]) if (evalSelf(p, ex, j, x, M, n)) drop(j, x, { tech: 'onlyOne', owner: i });
+            for (const x of prev[j]) if (evalSelf(p, ex, j, x, M, n, mk)) drop(j, x, { tech: 'onlyOne', owner: i });
           }
         if (k.type === 'alone' || (k.type === 'company' && k.n === 0)) {
           const areaOf = (x) => cellAt(p, ...rc(x)).r;
@@ -596,7 +625,7 @@ function propagate(p, placed, start, M, live = []) {
         const refs = refsOf(p, k, M).filter((j) => j !== i);
         if (refs.length !== 1) continue;
         const j = refs[0];
-        const memo = pairMemo(k, i, j, M, p.rows * C);
+        const memo = pairMemo(k, i, j, M, p.rows * C, pairCache, mk);
         const ok = (ci, cj) => {
           const slot = ci * p.rows * C + cj;
           if (memo[slot]) return memo[slot] === 1;
@@ -613,8 +642,9 @@ function propagate(p, placed, start, M, live = []) {
           return res;
         };
         const tech = k._names ? 'names' : 'pair';
-        if (!fixed[i]) for (const ci of prev[i]) if (![...prev[j]].some((cj) => ok(ci, cj))) drop(i, ci, { tech, owner: i, other: j });
-        if (!fixed[j]) for (const cj of prev[j]) if (![...prev[i]].some((ci) => ok(ci, cj))) drop(j, cj, { tech, owner: i, other: i });
+        const [atI, atJ] = [[...prev[i]], [...prev[j]]];
+        if (!fixed[i]) for (const ci of prev[i]) if (!atJ.some((cj) => ok(ci, cj))) drop(i, ci, { tech, owner: i, other: j });
+        if (!fixed[j]) for (const cj of prev[j]) if (!atI.some((ci) => ok(ci, cj))) drop(j, cj, { tech, owner: i, other: i });
       }
     }
 
@@ -624,7 +654,7 @@ function propagate(p, placed, start, M, live = []) {
         const sub = { ...M, '@self': i };
         for (const j of js) {
           if (fixed[i] && fixed[j]) continue; // (judged in step 3)
-          const memo = pairMemo(k, i, j, M, p.rows * C);
+          const memo = pairMemo(k, i, j, M, p.rows * C, pairCache, mk);
           const ok = (ci, cj) => {
             const slot = ci * p.rows * C + cj;
             if (!memo[slot]) {
@@ -641,8 +671,9 @@ function propagate(p, placed, start, M, live = []) {
             }
             return memo[slot] === 1;
           };
-          if (!fixed[i]) for (const ci of prev[i]) if (![...prev[j]].some((cj) => ok(ci, cj))) drop(i, ci, { tech: 'pair', owner: i, other: j });
-          if (!fixed[j]) for (const cj of prev[j]) if (![...prev[i]].some((ci) => ok(ci, cj))) drop(j, cj, { tech: 'pair', owner: i, other: i });
+          const [atI, atJ] = [[...prev[i]], [...prev[j]]];
+          if (!fixed[i]) for (const ci of prev[i]) if (!atJ.some((cj) => ok(ci, cj))) drop(i, ci, { tech: 'pair', owner: i, other: j });
+          if (!fixed[j]) for (const cj of prev[j]) if (!atI.some((ci) => ok(ci, cj))) drop(j, cj, { tech: 'pair', owner: i, other: i });
         }
       }
     }
@@ -659,7 +690,7 @@ function propagate(p, placed, start, M, live = []) {
         const memos = [];
         const helps = (x, j, y) => {
           if (roleOpen && roleSure['@' + norm(role.id)]?.no.has(j)) return false; // (not in the memo: it changes)
-          const memo = memos[j] || (memos[j] = pairMemo(k, i, j, M, p.rows * C, supportCache));
+          const memo = memos[j] || (memos[j] = pairMemo(k, i, j, M, p.rows * C, supportCache, mk));
           const slot = x * p.rows * C + y;
           if (!memo[slot]) {
             const a = rc(x);
@@ -676,12 +707,31 @@ function propagate(p, placed, start, M, live = []) {
           }
           return memo[slot] === 1;
         };
+        // (every square of j that helps i on x, worked out once; and the last one that did, which nearly always still does)
+        const spotsFor = (x, j) => {
+          if (roleOpen && roleSure['@' + norm(role.id)]?.no.has(j)) return [];
+          const memo = memos[j] || (memos[j] = pairMemo(k, i, j, M, p.rows * C, supportCache, mk));
+          const all = (memo.spots ??= []);
+          if (!all[x]) {
+            all[x] = [];
+            for (let y = 0; y < p.rows * C; y++) if (cellAt(p, Math.floor(y / C), y % C).occ && helps(x, j, y)) all[x].push(y);
+          }
+          return all[x];
+        };
+        const canHelp = (x, j) => {
+          const list = spotsFor(x, j);
+          if (!list.length) return false;
+          const last = (memos[j].last ??= []);
+          if (prev[j].has(last[x])) return true;
+          for (const y of list) if (prev[j].has(y)) { last[x] = y; return true; }
+          return false;
+        };
         for (const x of prev[i]) {
           let sup = 0;
           const who = []; // the people who can make it true here (counted up to one more than needed)
           for (let j = 0; j < n && sup <= need; j++) {
             if (j === i) continue;
-            for (const y of prev[j]) if (helps(x, j, y)) { sup++; who.push(j); break; }
+            if (canHelp(x, j)) { sup++; who.push(j); }
           }
           // lost: people who could have made it true here at the start, but whose squares for it fell away since:
           // the hint says why, or "only Elliot can still do it" would come out of the blue
@@ -689,7 +739,7 @@ function propagate(p, placed, start, M, live = []) {
             const out = [];
             for (let j = 0; j < n && out.length < 6; j++) {
               if (j === i) continue;
-              for (const y of initial[j]) if (!prev[j].has(y) && !placed[j] && helps(x, j, y)) { out.push([j, y]); if (out.length >= 6) break; }
+              if (!placed[j]) for (const y of spotsFor(x, j)) if (initial[j].has(y) && !prev[j].has(y)) { out.push([j, y]); if (out.length >= 6) break; }
             }
             return out;
           };
@@ -728,9 +778,10 @@ function propagate(p, placed, start, M, live = []) {
         const role = k.role ? (p.roles || []).find((r) => norm(r.id) === norm(k.role)) : null;
         const open = role && isHiddenRole(role) && M['@' + norm(role.id)] === undefined;
         const sub = { ...M, '@self': i };
+        const memos = [];
         const can = (j) => !open || !roleSure['@' + norm(role.id)]?.no.has(j);
         const helps = (x, j, y) => {
-          const memo = pairMemo(k, i, j, M, p.rows * C, supportCache);
+          const memo = memos[j] || (memos[j] = pairMemo(k, i, j, M, p.rows * C, supportCache, mk));
           const slot = x * p.rows * C + y;
           if (!memo[slot]) {
             const a = rc(x), b = rc(y);
@@ -821,8 +872,10 @@ function propagate(p, placed, start, M, live = []) {
     for (const [reg, { sure, ex }] of leastIn) {
       const least = sure.length + ex.n;
       if (least < 2) continue;
+      const linesOf = [new Set(), new Set()];
+      for (const s of prev) for (const x of s) if (areaAt(x) === reg) { linesOf[0].add(rc(x)[0]); linesOf[1].add(rc(x)[1]); }
       for (const axis of [0, 1]) {
-        const lines = [...new Set(prev.flatMap((s) => [...s].filter((x) => areaAt(x) === reg).map((x) => rc(x)[axis])))].sort((a, b) => a - b);
+        const lines = [...linesOf[axis]].sort((a, b) => a - b);
         if (lines.length > least) continue;
         const reason = { tech: 'fillup', reg, axis, lines, least, who: sure, extra: ex.n, extraRole: ex.w?.role || null, extraBy: ex.w?.s ?? null, extraCi: ex.w?.ci ?? null,
           over: lines.length < least, lost: lostFrom((j, y) => areaAt(y) === reg && !lines.includes(rc(y)[axis])) };
@@ -861,7 +914,8 @@ function propagate(p, placed, start, M, live = []) {
     // that leaves too few people who can still do it is out; often only one person is left for it
     for (let d = 0; d < demands.length && !demandDead; d++) {
       const { test, min } = demands[d];
-      const does = (j, x) => evalSelf(p, test, j, x, M, n);
+      const memos = p.suspects.map((s, j) => selfMemo(p, test, j, mk));
+      const does = (j, x) => (memos[j][x] ? memos[j][x] === 1 : evalSelf(p, test, j, x, M, n, mk, memos[j]));
       const can = prev.map((set, j) => [...set].filter((x) => does(j, x)));
       if (prev.filter((set, j) => set.size && can[j].length === set.size).length >= min) continue; // (met already)
       const who = can.map((l, j) => (l.length ? j : -1)).filter((j) => j >= 0);
@@ -888,6 +942,12 @@ function propagate(p, placed, start, M, live = []) {
         return told;
       };
       if (who.length < min) { demandDead = { ...demands[d], d, ...tell() }; break; }
+      // (can j still do it while someone else stands on x? the same for whoever that is, so asked once)
+      const besides = can.map(() => new Uint8Array(p.rows * C));
+      const stillCan = (j, x, r, c) => {
+        if (!besides[j][x]) besides[j][x] = can[j].some((y) => Math.floor(y / C) !== r && y % C !== c) ? 1 : 2;
+        return besides[j][x] === 1;
+      };
       for (let i = 0; i < n; i++) {
         const others = who.filter((j) => j !== i);
         const must = others.length < min;
@@ -895,7 +955,7 @@ function propagate(p, placed, start, M, live = []) {
           if (does(i, x)) continue;
           const [r, c] = rc(x);
           let sup = 0;
-          if (!must) for (const j of others) if (can[j].some((y) => Math.floor(y / C) !== r && y % C !== c) && ++sup >= min) break;
+          if (!must) for (const j of others) if (stillCan(j, x, r, c) && ++sup >= min) break;
           if (!must && sup >= min) continue;
           const reason = { tech: 'demand', d, ...(demands[d].left ? { left: demands[d].left } : {}), rule: ruleRef(demands[d].k), role: demands[d].k._role || null, test, min, must, who, ...(must ? tell() : { spots: tell().spots }) };
           if (!must && min === 1) {
@@ -912,16 +972,20 @@ function propagate(p, placed, start, M, live = []) {
     }
     if (demandDead) { dead = n; deadRound = round; break; }
 
+    const fixedKey = fixed.map((q) => (q ? q[0] * C + q[1] : '')).join();
     // 3. with everybody who is certain in place, a square must not break anyone's clue (or the victim rule)
     for (let i = 0; i < n; i++) {
       if (fixed[i]) continue;
+      // (the same people certain on the same squares: a square that was fine then is fine now)
+      const fine = fineMemo(p, `${i}/${fixedKey}/${mk}`);
       for (const x of prev[i]) {
+        if (fine[x]) continue;
         const pos = fixed.map((f, j) => (j === i ? null : f));
         const me = rc(x);
         if (pos.some((q) => q && (q[0] === me[0] || q[1] === me[1]))) continue; // handled by 'block'
         pos[i] = me;
         if (!victimPartialOk(p, pos)) { drop(i, x, { tech: 'victim' }); continue; }
-        let bad = rules[i].find((k) => (isRelational(k) ? !evalConstraint(p, k, i, pos, M) : !evalSelf(p, k, i, x, M, n)));
+        let bad = rules[i].find((k) => (isRelational(k) ? !evalConstraint(p, k, i, pos, M) : !evalSelf(p, k, i, x, M, n, mk)));
         let owner = i;
         if (!bad)
           for (let j = 0; j < n && !bad; j++) {
@@ -929,6 +993,7 @@ function propagate(p, placed, start, M, live = []) {
             bad = rules[j].find((k) => isRelational(k) && !evalConstraint(p, k, j, pos, M));
             owner = j;
           }
+        if (!bad) fine[x] = 1;
         if (bad && bad._role) {
           // a role held by a fixed number of people (a task): name the role, and who already has it
           const role = (p.roles || []).find((r) => r.id === bad._role);
@@ -982,11 +1047,13 @@ function propagate(p, placed, start, M, live = []) {
 
     // 5. k people who together fit in only k rows (columns): nobody else can use those rows
     const open = p.suspects.map((s, i) => i).filter((i) => !fixed[i]);
+    const openGroups = { 2: open.length > 2 ? groupsOf(open, 2) : [], 3: open.length > 3 ? groupsOf(open, 3) : [] };
     for (const axis of [0, 1]) {
       for (const k of [2, 3]) {
         if (open.length <= k) continue;
-        for (const group of subsets(open, k)) {
-          const m = group.reduce((acc, g) => acc | masks[axis][g], 0);
+        for (const group of openGroups[k]) {
+          let m = 0;
+          for (const g of group) m |= masks[axis][g];
           if (bits(m) !== k) continue;
           const sorted = [];
           for (let l = 0; l < 31; l++) if (m & (1 << l)) sorted.push(l);
@@ -1742,10 +1809,9 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   const solCells = new Set(sol.map((q) => q[0] * C0 + q[1]));
   const viaSeen = new Map(); // (the same reasoning for every square of one person: done once)
   const viaOthers = (i, x) => {
-    let narrowed = new Set();
-    const start = p.suspects.map((s, j) => {
+    const start = (narrowed) => p.suspects.map((s, j) => {
       if (placed[j]) return new Set([placed[j][0] * C0 + placed[j][1]]);
-      const own = unaryCells(p, j, M).map(([r, c]) => r * C0 + c).filter((y) => !excluded[j].has(y));
+      const own = unaryList(p, j, M).filter((y) => !excluded[j].has(y));
       if (j === i) return new Set(own.includes(x) ? own : [...own, x]);
       let set = own.filter((y) => !(xs.has(y) && !solCells.has(y))); // (a cross that is right: nobody there)
       const nt = notes[j];
@@ -1753,15 +1819,15 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (set.length < own.length) narrowed.add(j);
       return new Set(set);
     });
-    const vk = `${i}/${unaryCells(p, i, M).some(([r, c]) => r * C0 + c === x) && !excluded[i].has(x) ? '' : x}`;
+    const vk = `${i}/${unaryList(p, i, M).includes(x) && !excluded[i].has(x) ? '' : x}`;
     if (!viaSeen.has(vk)) {
       const cap = roundCap;
       roundCap = 2; // (only what follows in one round counts below, and then who stands in whose row or column)
-      viaSeen.set(vk, { r2: propagate(p, placed, start, M), narrowed });
+      const narrowed = new Set();
+      viaSeen.set(vk, { r2: propagate(p, placed, start(narrowed), M), narrowed });
       roundCap = cap;
     }
-    const { r2 } = viaSeen.get(vk);
-    narrowed = viaSeen.get(vk).narrowed;
+    const { r2, narrowed } = viaSeen.get(vk);
     const mine = r2.why[i].filter((w) => w.cell === x);
     if (!mine.length) return null;
     // someone counts as known when placed, or when their square follows from the start in one round
@@ -3095,18 +3161,34 @@ function narrowPass(out, t, fixedPlaced, start, fullChain, subjects, rc) {
   out.chain = [...chain, ...lines].sort((a, b) => a.r - b.r || (a.narrow ? -1 : 1));
 }
 
-function unaryCells(p, i, M) {
-  const n = p.suspects.length;
-  const out = [];
+// (the squares a person can stand on by their own clues alone; asked thousands of times, so kept per puzzle)
+const unaryLists = new WeakMap();
+function unaryList(p, i, M, mk = mkOf(M)) {
+  let m = unaryLists.get(p);
+  if (!m) unaryLists.set(p, (m = new Map()));
+  const key = `${i}/${mk}`;
+  let out = m.get(key);
+  if (out) return out;
+  out = [];
+  const pos = Array(p.suspects.length).fill(null);
   const rules = rulesFor(p, M)[i].flatMap(selfParts);
   for (let r = 0; r < p.rows; r++)
     for (let c = 0; c < p.cols; c++) {
       if (!cellAt(p, r, c).occ) continue;
-      const pos = Array(n).fill(null);
       pos[i] = [r, c];
-      if (rules.every((k) => evalConstraint(p, k, i, pos, M))) out.push([r, c]);
+      if (rules.every((k) => evalConstraint(p, k, i, pos, M))) out.push(r * p.cols + c);
     }
+  m.set(key, out);
   return out;
+}
+const unaryCells = (p, i, M) => unaryList(p, i, M).map((x) => [Math.floor(x / p.cols), x % p.cols]);
+const fineCache = new WeakMap();
+function fineMemo(p, key) {
+  let m = fineCache.get(p);
+  if (!m || m.size > 20000) fineCache.set(p, (m = new Map()));
+  let a = m.get(key);
+  if (!a) m.set(key, (a = new Uint8Array(p.rows * p.cols)));
+  return a;
 }
 
 // Group the eliminations of one suspect into reasons (in the order they were found).

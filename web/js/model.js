@@ -75,8 +75,9 @@ export function normalizePuzzle(raw) {
       }
       const tch = tline[c];
       const terrain = tch ? p.terrainKey[tch] || tch : 'floor';
-      // tc: this terrain letter's own colour (the book draws e.g. cream and purple bricks), else the kind's default
-      row.push({ r: rid, t: terrain, tc: (tch && p.terrainColors?.[tch]) || null, o: null, oid: null, occ: p.terrainOccupiable[terrain] !== false });
+      // tc: this terrain letter's own colour (the book draws e.g. cream and purple bricks), else the kind's default;
+      // tl: its own floor pattern; tk: the letter itself (squares of one rug share it)
+      row.push({ r: rid, t: terrain, tc: (tch && p.terrainColors?.[tch]) || null, tl: (tch && p.terrainLooks?.[tch]) || null, tk: tch || '', o: null, oid: null, occ: p.terrainOccupiable[terrain] !== false });
     }
     p.cells.push(row);
   }

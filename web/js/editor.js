@@ -409,7 +409,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
   // Picking a kind never changes squares already painted (only the colour picker changes every square of a letter).
   function letterFor(kind, color) {
     const want = color && color.toLowerCase() !== (terrainDefaultColor(kind) || '').toLowerCase() ? color.toLowerCase() : null;
-    const same = Object.keys(p.terrainKey).find((x) => p.terrainKey[x] === kind && (cp.terrainColors?.[x]?.toLowerCase() || null) === want);
+    const same = Object.keys(p.terrainKey).find((x) => p.terrainKey[x] === kind && !cp.terrainLooks?.[x] && (cp.terrainColors?.[x]?.toLowerCase() || null) === want);
     if (same) return same;
     const x = terrainLetter(kind);
     if (want) cp.terrainColors = { ...(cp.terrainColors || {}), [x]: want };
@@ -432,7 +432,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
   }
   const tColor = (ch) => cp.terrainColors?.[ch] || terrainDefaultColor(p.terrainKey[ch]) || '#cccccc';
-  const tSwatch = (name, color) => `<span class="tsw" style="${esc(terrainStyle(name, color))}"></span>`;
+  const tSwatch = (name, color, look) => `<span class="tsw" style="${esc(terrainStyle(name, color, look))}"></span>`;
   function setBrush(b) {
     brush = { ...brush, ...b };
     renderTab();
@@ -453,7 +453,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       const known = name && terrainKind(name);
       const pal = puzzlePalette();
       opts = `<small class="tsub">${t('terrainInPuzzle')}</small>
-        <div class="chips">${terrains.map((x) => `<button class="chip tchip ${ch === x ? 'on' : ''}" data-v="${esc(x)}">${tSwatch(p.terrainKey[x], cp.terrainColors?.[x])}${esc(tName(p.terrainKey[x]))}${terrains.filter((y) => tName(p.terrainKey[y]) === tName(p.terrainKey[x])).length > 1 && terrainWhere(x) ? `<small class="twhere">${esc(terrainWhere(x))}</small>` : ''}</button>`).join('')}</div>
+        <div class="chips">${terrains.map((x) => `<button class="chip tchip ${ch === x ? 'on' : ''}" data-v="${esc(x)}">${tSwatch(p.terrainKey[x], cp.terrainColors?.[x], cp.terrainLooks?.[x])}${esc(tName(p.terrainKey[x]))}${terrains.filter((y) => tName(p.terrainKey[y]) === tName(p.terrainKey[x])).length > 1 && terrainWhere(x) ? `<small class="twhere">${esc(terrainWhere(x))}</small>` : ''}</button>`).join('')}</div>
         ${name ? `<div class="tedit">
           <label>${t('terrainKind')} <select class="tkind">${known ? '' : `<option value="${esc(name)}" selected>${esc(name)}</option>`}${TERRAIN_LIST.map((k) => `<option value="${k}" ${known === k && name === k ? 'selected' : known === k ? 'selected' : ''}>${esc(tName(k))}</option>`).join('')}</select></label>
           <label>${t('terrainColor')} <input type="color" class="tcolor" list="tpal" value="${esc(tColor(ch))}"></label>

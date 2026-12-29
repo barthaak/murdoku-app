@@ -12,7 +12,7 @@ export function seatIcons(p) {
   for (const o of p.objects || []) {
     if (!o.cells?.length || o.occupiable === false || o.type === 'mark' || o.between || o.corner) continue;
     if (isDoorway(o.type, o.icon)) continue;
-    const icon = objectIcon(o.type, o.icon, true);
+    const icon = objectIcon(o.type, o.icon, true, o);
     for (const [r, c] of o.cells) out.set(`${r},${c}`, icon);
   }
   return out;
@@ -70,7 +70,10 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
         row.push(d);
         continue;
       }
-      d.setAttribute('style', terrainStyle(cell.t, cell.tc));
+      d.setAttribute('style', terrainStyle(cell.t, cell.tc, cell.tl, (dr, dc) => {
+        const q = p.cells[r + dr]?.[c + dc];
+        return !!q && !q.hole && q.tk === cell.tk;
+      }));
       const reg = (dr, dc) => {
         const rr = r + dr;
         const cc = c + dc;
@@ -109,7 +112,7 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
       d.style.top = `${(s.r0 / p.rows) * 100}%`;
       d.style.width = `${(s.w / p.cols) * 100}%`;
       d.style.height = `${(s.h / p.rows) * 100}%`;
-      d.setAttribute('style', d.getAttribute('style') + ';' + terrainStyle(s.around, s.aroundColor));
+      d.setAttribute('style', d.getAttribute('style') + ';' + terrainStyle(s.around, s.aroundColor, s.aroundLook));
       d.innerHTML = shipSvg(s.w, s.h, s.id, s.deckColor);
       under.appendChild(d);
     }
@@ -199,7 +202,7 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
       d.style.top = `${((r0 + r1 + 1) / 2 - s / 2) / p.rows * 100}%`;
       d.style.width = `${(s / p.cols) * 100}%`;
       d.style.height = `${(s / p.rows) * 100}%`;
-      d.innerHTML = objectIcon(o.type, o.icon, true);
+      d.innerHTML = objectIcon(o.type, o.icon, true, o);
       d.title = o.label || o.type;
       doors.appendChild(d);
       continue;
@@ -227,8 +230,8 @@ export function buildBoard(el, p, { regionLabel, onLabelClick, small = false, co
     d.style.top = `${(r0 / p.rows) * 100}%`;
     d.style.width = `${((c1 - c0 + 1) / p.cols) * 100}%`;
     d.style.height = `${((r1 - r0 + 1) / p.rows) * 100}%`;
-    const shape = objectShapeSvg(o.type, o.icon, o.cells);
-    const icon = objectIcon(o.type, o.icon, o.occupiable);
+    const shape = objectShapeSvg(o.type, o.icon, o.cells, o);
+    const icon = objectIcon(o.type, o.icon, o.occupiable, o);
     d.innerHTML = shape || (o.cells.length > 1 ? fitIconSvg(icon, c1 - c0 + 1, r1 - r0 + 1) : icon);
     if (shape) d.classList.add('shaped');
     else if (o.cells.length > 1) {
@@ -311,14 +314,14 @@ function shipRegions(p) {
     for (let r = r0 - 1; r <= r1 + 1; r++)
       for (let c = c0 - 1; c <= c1 + 1; c++) {
         if (r < 0 || c < 0 || r >= p.rows || c >= p.cols || p.cells[r][c].r === reg.id) continue;
-        const k = JSON.stringify([p.cells[r][c].t, p.cells[r][c].tc || null]);
+        const k = JSON.stringify([p.cells[r][c].t, p.cells[r][c].tc || null, p.cells[r][c].tl || null]);
         count[k] = (count[k] || 0) + 1;
       }
     const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
-    const [around, aroundColor] = top ? JSON.parse(top) : ['water', null];
+    const [around, aroundColor, aroundLook] = top ? JSON.parse(top) : ['water', null, null];
     // the deck takes the colour the puzzle gives the boat's own squares
     const deckColor = p.cells[r0][c0].tc || null;
-    out.push({ id: reg.id, r0, c0, w, h, around, aroundColor, deckColor });
+    out.push({ id: reg.id, r0, c0, w, h, around, aroundColor, aroundLook, deckColor });
   }
   return out;
 }

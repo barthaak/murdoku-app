@@ -41,7 +41,7 @@ const T = {
   cobbles: (d) => `<g fill='none' stroke='${d}' stroke-width='1.3'><rect x='2' y='2' width='16' height='11' rx='4'/><rect x='21' y='2' width='17' height='11' rx='4'/><rect x='-8' y='15' width='17' height='11' rx='4'/><rect x='12' y='15' width='16' height='11' rx='4'/><rect x='31' y='15' width='17' height='11' rx='4'/><rect x='2' y='28' width='16' height='10' rx='4'/><rect x='21' y='28' width='17' height='10' rx='4'/></g>`,
   tiles: (d) => `<rect width='20' height='20' fill='${d}' opacity='.35'/><rect x='20' y='20' width='20' height='20' fill='${d}' opacity='.35'/>`,
   marble: (d, l) => `<g fill='none' stroke='${d}' stroke-width='.9' opacity='.8'><path d='M0 20h40M20 0v40'/><path d='M3 6q6 4 9 12M25 4q4 7 12 9M6 26q5 3 7 11M24 30q6-2 13 3'/></g><g stroke='${l}' stroke-width='1.2' fill='none'><path d='M30 22q-3 6-1 14'/></g>`,
-  carpet: (d, l) => `<rect x='4' y='4' width='32' height='32' fill='none' stroke='${l}' stroke-width='2'/><circle cx='20' cy='20' r='5' fill='${l}'/>`,
+  carpet: (d) => rugBorder(d, () => false),
   rock: (d) => `<g fill='none' stroke='${d}' stroke-width='1.4' stroke-linejoin='round'><path d='M0 9l8 3 9-4 10 5 13-3'/><path d='M0 24l11-3 8 5 10-4 11 3'/><path d='M0 36l9 1 10-4 12 3 9-1'/><path d='M8 12l-2 9M27 13l2 8M19 26l-2 8'/></g>`,
   cave: (d, l) => `<g fill='${d}' opacity='.55'><path d='M3 5l8-2 5 5-6 4z'/><path d='M24 8l9-3 4 6-8 3z'/><path d='M8 24l9-2 3 7-9 2z'/><path d='M27 27l8 1 1 7-8-1z'/></g><g fill='${l}'><circle cx='18' cy='16' r='1.2'/><circle cx='35' cy='20' r='1'/></g>`,
   track: (d, l) => `<g stroke='${d}' stroke-width='3'><path d='M4 5h32M4 15h32M4 25h32M4 35h32'/></g><g stroke='${l}' stroke-width='2.4'><path d='M12 0v40M28 0v40'/></g>`,
@@ -110,7 +110,63 @@ export const terrainDefaultColor = (terrain) => TERRAINS[terrainKind(terrain)]?.
 
 const TERRAIN_COLORS = ['#c7d9a7', '#e8c9d8', '#cfd8ee', '#f2e2b8', '#d7cbe8', '#c9e6e0', '#f0cfb8'];
 
-export function terrainStyle(terrain, color) {
+// Floor patterns a puzzle can choose per terrain letter ("terrainLooks"), whatever the kind of ground: only the
+// drawing changes, never what the clues mean. a = the second colour, drawn on the ground's own colour.
+const squares = (n, a) => {
+  const w = 40 / n;
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if ((r + c) % 2 === 0) d += `M${c * w} ${r * w}h${w}v${w}h${-w}z`;
+  return `<path d='${d}' fill='${a}'/>`;
+};
+const spread = (step, shape) => { // a small shape on every crossing of the tiles, also half over the square's edges
+  let d = '';
+  for (let y = 0; y <= 40; y += step) for (let x = 0; x <= 40; x += step) d += shape(x, y);
+  return d;
+};
+const PATTERNS = {
+  plain: () => '',
+  tiles: (a) => squares(2, a),
+  checks: (a) => squares(4, a),
+  diamond: (a) => `<path d='M20 0L40 20L20 40L0 20z' fill='${a}'/>`,
+  dots: (a) => `<path d='M20 0v40M0 20h40' stroke='${a}' stroke-width='.6'/><path d='${spread(20, (x, y) => `M${x} ${y - 3}l3 3l-3 3l-3 -3z`)}' fill='${a}'/>`,
+  slabs: (a) => `<rect x='2.5' y='2.5' width='35' height='35' fill='none' stroke='${a}' stroke-width='1.6'/>`,
+  parquet: (a) => `<path d='M0 5h20M0 10h20M0 15h20M20 25h20M20 30h20M20 35h20M25 0v20M30 0v20M35 0v20M5 20v20M10 20v20M15 20v20M20 0v40M0 20h40' stroke='${a}' stroke-width='.9' fill='none'/>`,
+  lattice: (a) => `<path d='M0 0L40 40M20 0L40 20M0 20L20 40M40 0L0 40M20 0L0 20M40 20L20 40' stroke='${a}' stroke-width='3' fill='none'/>`,
+  asphalt: (a) => `<g fill='${a}'><path d='M4 6l3-1 1 2-3 2zM15 3l2 1-1 3-2-1zM27 7l3 0 0 2-3 1zM36 3l2 2-2 1zM9 15l2-1 2 2-3 1zM21 14l3 1-1 2-3 0zM33 16l2-1 1 3-2 0zM3 24l2 0 1 3-3 0zM15 25l3-1 0 3-2 0zM27 24l2 1-1 3-2-1zM37 27l2-1 0 3-2 0zM8 34l3-1 0 2-2 1zM20 35l2-2 2 2-2 1zM31 34l3 0-1 3-2-1z'/></g>`,
+  planks: (a) => T.planks(a),
+  brick: (a) => `<path d='M10 0v40M20 0v40M30 0v40M0 0v40M0 12h10M0 32h10M10 4h10M10 22h10M20 12h10M20 32h10M30 4h10M30 22h10' stroke='${a}' stroke-width='1' fill='none'/>`,
+  stonewall: (a) => `<g fill='none' stroke='${a}' stroke-width='1.2' stroke-linecap='round'><path d='M0 7q10 1 20 0t20 0M0 20q10-1 20 0t20 0M0 33q10 1 20 0t20 0'/><path d='M13 0v7M33 0v7M5 7v13M24 7v13M15 20v13M35 20v13M6 33v7M27 33v7'/></g>`,
+  grass: (a) => T.grass(a),
+  water: (a) => `<g fill='none' stroke='${a}' stroke-width='2' stroke-linejoin='round'><path d='M0 8q6-6 13-3t12-2 15 5M13 5q-1 7 4 11M0 21q8-5 17-5t23-3M17 16q3 6 0 12M33 14q-2 8 7 14M0 33q8-7 17-5t14 5 9-5M9 31q0 5 4 9M31 33q-3 3-3 7'/></g>`,
+  rock: (a) => T.rock(a),
+  snow: (a) => `<path d='M4 12l6-6M16 9l5-5M28 15l7-7M8 27l6-6M22 30l7-7M33 33l4-4M11 38l4-4' stroke='${a}' stroke-width='1.6' stroke-linecap='round'/>`,
+  field: (a) => T.field(a),
+};
+export const PATTERN_LIST = Object.keys(PATTERNS);
+
+// A rug is one piece, however many squares it covers: a double border runs along its outer edge only.
+// `same(dr, dc)`: does the square there belong to the same rug?
+function rugBorder(a, same) {
+  const line = (k, w) => {
+    const [t, r, b, l] = [same(-1, 0), same(0, 1), same(1, 0), same(0, -1)];
+    const e = 40 - k;
+    let d = '';
+    if (!t) d += `M${l ? 0 : k} ${k}H${r ? 40 : e}`;
+    if (!b) d += `M${l ? 0 : k} ${e}H${r ? 40 : e}`;
+    if (!l) d += `M${k} ${t ? 0 : k}V${b ? 40 : e}`;
+    if (!r) d += `M${e} ${t ? 0 : k}V${b ? 40 : e}`;
+    // inner corners (an L-shaped rug): the border turns in the corner of this square
+    if (t && l && !same(-1, -1)) d += `M${k} 0V${k}H0`;
+    if (t && r && !same(-1, 1)) d += `M${e} 0V${k}H40`;
+    if (b && l && !same(1, -1)) d += `M${k} 40V${e}H0`;
+    if (b && r && !same(1, 1)) d += `M${e} 40V${e}H40`;
+    return d && `<path d='${d}' fill='none' stroke='${a}' stroke-width='${w}' stroke-linecap='square'/>`;
+  };
+  return line(2.4, 1.8) + line(6.4, 1);
+}
+
+// look: { pattern, color2 } of this terrain letter; same: which neighbours are the same rug (none = a loose square)
+export function terrainStyle(terrain, color, look, same) {
   const kind = terrainKind(terrain);
   const def = kind && TERRAINS[kind];
   let bg = isColor(color) ? color : def?.color;
@@ -120,9 +176,13 @@ export function terrainStyle(terrain, color) {
     for (const ch of String(terrain)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     bg = TERRAIN_COLORS[h % TERRAIN_COLORS.length];
   }
-  if (!def) return `background-color:${bg}`;
-  const svg = P(40, 40, T[def.tex](shade(bg, -0.16), shade(bg, 0.45)));
-  return `background-color:${bg};background-image:${svgUrl(svg)};background-size:100% 100%`;
+  const second = isColor(look?.color2) ? look.color2 : null;
+  let art = null;
+  if (PATTERNS[look?.pattern]) art = PATTERNS[look.pattern](second || shade(bg, -0.16));
+  else if (kind === 'carpet') art = rugBorder(second || shade(bg, -0.3), same || (() => false));
+  else if (def) art = T[def.tex](second || shade(bg, -0.16), shade(bg, 0.45));
+  if (!art) return `background-color:${bg}`;
+  return `background-color:${bg};background-image:${svgUrl(P(40, 40, art))};background-size:100% 100%`;
 }
 
 export const TERRAIN_LIST = Object.keys(TERRAINS);
@@ -149,7 +209,7 @@ const ICONS = {
   pine: svg(`<path d='M29 48h6v10h-6z' fill='#9b6b3f' ${O}/><path d='M32 4L14 30h8L10 48h44L42 30h8z' fill='#4f8d4a' ${O}/>`),
   palm: svg(`<path d='M33 60c-3 0-5-1-5-3l2-24h5l3 24c0 2-2 3-5 3z' fill='#a8763f' ${O}/><g fill='#5c9b3a' ${O}><path d='M32 26C24 14 10 14 4 22c10-4 18-2 28 4z'/><path d='M32 26c8-12 22-12 28-4-10-4-18-2-28 4z'/><path d='M32 26C30 12 20 4 10 6c10 4 16 10 22 20z'/><path d='M32 26c2-14 12-22 22-20-10 4-16 10-22 20z'/></g><circle cx='29' cy='28' r='3' fill='#6b4a2a'/><circle cx='35' cy='28' r='3' fill='#6b4a2a'/>`),
   shrub: svg(`<g fill='#7aa65a' ${O}><circle cx='21' cy='38' r='13'/><circle cx='43' cy='38' r='13'/><circle cx='32' cy='26' r='14'/></g><g fill='#a3c97f'><circle cx='27' cy='22' r='4'/><circle cx='42' cy='33' r='3'/><circle cx='19' cy='36' r='3'/></g><path d='M10 50h44' ${O}/>`),
-  plant: svg(`<path d='M22 40h20l-3 18H25z' fill='#c46a3a' ${O}/><g fill='#5c9b3a' ${O}><path d='M32 40C20 34 16 22 20 14c6 8 10 16 12 26z'/><path d='M32 40c12-6 16-18 12-26-6 8-10 16-12 26z'/><path d='M32 40c-2-12 0-22 0-30 4 8 4 18 0 30z'/></g>`),
+  plant: svg(`<path d='M19 41h26l-3 13q-1 4-5 4H27q-4 0-5-4z' fill='#c46a3a' ${O}/><path d='M18 38h28v6H18z' fill='#c46a3a' ${O}/><g fill='#5c9b3a' ${O} stroke-width='2'><path d='M30 40Q16 36 8 24Q22 24 32 38z'/><path d='M34 40Q48 36 56 24Q42 24 32 38z'/><path d='M30 40Q12 42 7 36Q18 31 32 38z'/><path d='M34 40Q52 42 57 36Q46 31 32 38z'/><path d='M31 40Q18 26 17 11Q29 20 33 38z'/><path d='M33 40Q46 26 47 11Q35 20 31 38z'/><path d='M32 41Q25 22 32 5Q39 22 32 41z'/></g>`),
   flower: svg(`<path d='M32 34v24' ${O}/><path d='M32 48c-6-6-12-4-14-2 6 2 10 3 14 2z' fill='#6aa84f' ${O}/><g fill='#f28fb1' ${O}><circle cx='32' cy='16' r='7'/><circle cx='42' cy='24' r='7'/><circle cx='38' cy='36' r='7'/><circle cx='26' cy='36' r='7'/><circle cx='22' cy='24' r='7'/></g><circle cx='32' cy='27' r='6' fill='#f6d04d' ${O}/>`),
   cactus: svg(`<path d='M27 58V16a5 5 0 0 1 10 0v42z' fill='#6aa84f' ${O}/><path d='M27 36h-7a5 5 0 0 1-5-5v-9a3 3 0 0 1 6 0v8h6M37 30h6v-8a3 3 0 0 1 6 0v9a5 5 0 0 1-5 5h-7' fill='#6aa84f' ${O}/><path d='M20 58h24' ${O}/>`),
   rock: svg(`<path d='M9 50c-2-11 6-25 20-27 14-2 25 8 25 20 0 8-6 10-23 10S10 56 9 50z' fill='#b9bdc0' ${O}/><path d='M19 35c4-6 10-8 16-7' stroke='#e4e7ea' stroke-width='3.5' fill='none' stroke-linecap='round'/><path d='M12 52c10 2 30 2 40-1' stroke='#8d9296' stroke-width='3' fill='none' stroke-linecap='round'/>`),
@@ -184,7 +244,8 @@ const ICONS = {
   crate: null,
 
   chair: svg(`<rect x='18' y='6' width='28' height='26' rx='4' fill='#c48a52' ${O}/><path d='M24 12v16M32 12v16M40 12v16' stroke='#9a6634' stroke-width='2.5'/><rect x='14' y='32' width='36' height='9' rx='3' fill='#d99b5e' ${O}/><path d='M18 41v17M46 41v17' ${O}/>`),
-  armchair: svg(`<rect x='14' y='10' width='36' height='28' rx='8' fill='#c98f7c' ${O}/><rect x='8' y='26' width='12' height='26' rx='5' fill='#b77a67' ${O}/><rect x='44' y='26' width='12' height='26' rx='5' fill='#b77a67' ${O}/><rect x='18' y='34' width='28' height='14' rx='4' fill='#dba796' ${O}/><path d='M12 52v6M52 52v6' ${O}/>`),
+  // seen from the front, as the books draw every chair: a rounded back, two arms, a cushion and a broad base
+  armchair: svg(`<path d='M9 40h46v9q0 10-10 10H19q-10 0-10-10z' fill='#a86c5a' ${O}/><path d='M17 40V17Q17 5 32 5T47 17V40z' fill='#c98f7c' ${O}/><path d='M19 17Q21 10 32 10T45 17' fill='none' stroke='#a86c5a' stroke-width='2' stroke-linecap='round'/><rect x='8' y='27' width='11' height='24' rx='5' fill='#b77a67' ${O}/><rect x='45' y='27' width='11' height='24' rx='5' fill='#b77a67' ${O}/><rect x='19' y='31' width='26' height='18' rx='3' fill='#dba796' ${O}/>`),
   stool: svg(`<ellipse cx='32' cy='22' rx='18' ry='7' fill='#d99b5e' ${O}/><path d='M20 26l-4 30M44 26l4 30M32 28v28M18 44h28' ${O}/>`),
   bench: svg(`<rect x='4' y='14' width='56' height='10' rx='3' fill='#c48a52' ${O}/><rect x='4' y='30' width='56' height='10' rx='3' fill='#d99b5e' ${O}/><path d='M10 40v16M54 40v16M10 24v6M54 24v6' ${O}/>`),
   table: svg(`<rect x='6' y='16' width='52' height='32' rx='5' fill='#b98552' ${O}/><path d='M6 26h52M6 38h52' stroke='#97683b' stroke-width='2'/><rect x='6' y='16' width='52' height='32' rx='5' fill='none' ${O}/>`),
@@ -193,7 +254,7 @@ const ICONS = {
   bed: svg(`<rect x='10' y='4' width='44' height='56' rx='5' fill='#a8763f' ${O}/><rect x='14' y='8' width='36' height='48' rx='3' fill='#f3efe6' ${O}/><rect x='18' y='11' width='28' height='11' rx='4' fill='#ffffff' ${O}/><path d='M14 28h36v28H14z' fill='#7aa3c9' ${O}/><path d='M14 34h36' stroke='#5f87ad' stroke-width='2'/>`),
   sofa: svg(`<rect x='6' y='14' width='52' height='22' rx='7' fill='#7f9ec2' ${O}/><rect x='4' y='28' width='12' height='22' rx='5' fill='#6a88ab' ${O}/><rect x='48' y='28' width='12' height='22' rx='5' fill='#6a88ab' ${O}/><rect x='14' y='32' width='36' height='14' rx='4' fill='#98b5d6' ${O}/><path d='M32 32v14' stroke='#6a88ab' stroke-width='2'/>`),
   cabinet: svg(`<rect x='12' y='4' width='40' height='54' rx='3' fill='#8a6747' ${O}/><path d='M32 8v46' ${O}/><rect x='16' y='8' width='12' height='46' rx='1' fill='#a07b57'/><rect x='36' y='8' width='12' height='46' rx='1' fill='#a07b57'/><path d='M32 8v46' ${O}/><circle cx='28' cy='31' r='1.8' fill='#e8c55a'/><circle cx='36' cy='31' r='1.8' fill='#e8c55a'/><path d='M16 58v3M48 58v3' ${O}/>`),
-  bookshelf: svg(`<rect x='10' y='4' width='44' height='56' rx='2' fill='#8a6747' ${O}/><path d='M10 22h44M10 40h44' ${O}/><g ${O}><rect x='15' y='9' width='5' height='13' fill='#d9534f'/><rect x='21' y='11' width='5' height='11' fill='#5b8fd1'/><rect x='27' y='9' width='5' height='13' fill='#e8c55a'/><rect x='15' y='27' width='5' height='13' fill='#6aa84f'/><rect x='21' y='27' width='5' height='13' fill='#c27bd1'/><rect x='34' y='45' width='5' height='15' fill='#5b8fd1'/><rect x='40' y='47' width='5' height='13' fill='#d9534f'/></g>`),
+  bookshelf: svg(`<rect x='7' y='5' width='50' height='54' rx='3' fill='#8a6747' ${O}/><g fill='#3b2f29' fill-opacity='.45'><rect x='12' y='10' width='40' height='13'/><rect x='12' y='26' width='40' height='13'/><rect x='12' y='42' width='40' height='12'/></g><g stroke='#3b2f29' stroke-width='1.5'><rect x='14' y='12' width='5' height='11' fill='#d9534f'/><rect x='19' y='13' width='5' height='10' fill='#5b8fd1'/><rect x='24' y='12' width='5' height='11' fill='#e8c55a'/><rect x='37' y='13' width='5' height='10' fill='#6aa84f'/><rect x='42' y='12' width='6' height='11' fill='#c27bd1'/><rect x='14' y='28' width='6' height='11' fill='#e8c55a'/><rect x='28' y='29' width='5' height='10' fill='#c27bd1'/><rect x='33' y='28' width='5' height='11' fill='#d9534f'/><rect x='38' y='29' width='5' height='10' fill='#5b8fd1'/><rect x='43' y='28' width='6' height='11' fill='#e8c55a'/><rect x='14' y='44' width='5' height='10' fill='#6aa84f'/><rect x='19' y='43' width='5' height='11' fill='#d9534f'/><rect x='24' y='44' width='5' height='10' fill='#e8c55a'/><rect x='29' y='43' width='5' height='11' fill='#5b8fd1'/><rect x='43' y='44' width='6' height='10' fill='#d9534f'/></g>`),
   stove: svg(`<path d='M18 54l-4 6M46 54l4 6' ${O}/><path d='M16 22c0-8 7-14 16-14s16 6 16 14v22c0 6-7 10-16 10s-16-4-16-10z' fill='#5d6670' ${O}/><rect x='24' y='30' width='16' height='12' rx='3' fill='#f2a65a' ${O}/><path d='M28 8V2h8v6' fill='#5d6670' ${O}/>`),
   oven: svg(`<rect x='8' y='8' width='48' height='50' rx='3' fill='#e9e6df' ${O}/><rect x='14' y='22' width='36' height='28' rx='2' fill='#5d6670' ${O}/><circle cx='18' cy='14' r='2.5' fill='#3b2f29'/><circle cx='28' cy='14' r='2.5' fill='#3b2f29'/><circle cx='38' cy='14' r='2.5' fill='#3b2f29'/>`),
   fireplace: svg(`<rect x='6' y='8' width='52' height='50' fill='#c2765a' ${O}/><path d='M6 18h52' ${O}/><path d='M16 58V30a16 12 0 0 1 32 0v28z' fill='#3b2f29' ${O}/><path d='M32 54c-8 0-10-6-6-12 1 4 3 4 4 2-1-6 4-10 8-12-2 6 6 8 4 16-1 4-5 6-10 6z' fill='#f2a65a'/>`),
@@ -203,7 +264,7 @@ const ICONS = {
   lantern: svg(`<path d='M24 6h16' ${O}/><path d='M22 14h20v32H22z' fill='#f6d77a' ${O}/><path d='M20 14h24M20 46h24M22 14l4-8h12l4 8' fill='none' ${O}/><path d='M26 46v10h12V46' fill='none' ${O}/>`),
   candle: svg(`<rect x='26' y='24' width='12' height='30' rx='2' fill='#f3efe6' ${O}/><path d='M32 22c-5-4-3-10 0-14 3 4 5 10 0 14z' fill='#f2a65a' ${O}/><ellipse cx='32' cy='56' rx='14' ry='4' fill='#c9b49a' ${O}/>`),
   piano: svg(`<rect x='6' y='10' width='52' height='26' rx='3' fill='#3b3f45' ${O}/><rect x='6' y='36' width='52' height='12' fill='#f6f3ec' ${O}/><g fill='#3b2f29'><rect x='13' y='36' width='3' height='7'/><rect x='21' y='36' width='3' height='7'/><rect x='33' y='36' width='3' height='7'/><rect x='41' y='36' width='3' height='7'/><rect x='49' y='36' width='3' height='7'/></g><path d='M10 48v10M54 48v10' ${O}/>`),
-  tv: svg(`<rect x='6' y='10' width='52' height='36' rx='4' fill='#3b3f45' ${O}/><rect x='11' y='15' width='42' height='26' rx='2' fill='#8fb3d4'/><path d='M24 56h16M32 46v10' ${O}/>`),
+  tv: svg(`<path d='M12 44h40l5 9q1 5-4 5H11q-5 0-4-5z' fill='#5a616b' ${O}/><path d='M22 51h20' ${O}/><rect x='9' y='7' width='46' height='36' rx='4' fill='#3b3f45' ${O}/><rect x='15' y='13' width='34' height='24' rx='2' fill='#eef3f6' ${O} stroke-width='2'/><path d='M29 30V19l8-2v11' fill='none' stroke='#3b2f29' stroke-width='2'/><circle cx='27' cy='30' r='2.6' fill='#3b2f29'/><circle cx='35' cy='28' r='2.6' fill='#3b2f29'/>`),
   computer: svg(`<rect x='8' y='8' width='48' height='32' rx='3' fill='#3b3f45' ${O}/><rect x='12' y='12' width='40' height='24' fill='#8fb3d4'/><path d='M4 54h56l-6-10H10z' fill='#c9cdd2' ${O}/>`),
   clock: svg(`<circle cx='32' cy='32' r='24' fill='#f6f1e7' ${O}/><path d='M32 16v16l10 6' ${O}/>`),
   mirror: svg(`<ellipse cx='32' cy='30' rx='17' ry='24' fill='#c9a46a' ${O}/><ellipse cx='32' cy='30' rx='12' ry='19' fill='#cfe3f1' ${O}/><path d='M26 20l8-6M26 30l12-10' stroke='#fff' stroke-width='2.5' stroke-linecap='round'/>`),
@@ -356,9 +417,49 @@ function iconKey(word) {
 const GENERIC_SOLID = svg(`<rect x='12' y='12' width='40' height='40' rx='8' fill='#b9b2a6' ${O}/><path d='M20 20h24' stroke='#d9d3c9' stroke-width='3' stroke-linecap='round'/>`);
 const GENERIC_OCC = svg(`<rect x='12' y='16' width='40' height='32' rx='10' fill='#e6c9a1' ${O}/><path d='M20 32h24' stroke='#c9a77a' stroke-width='3' stroke-linecap='round'/>`);
 
-export function objectIcon(type, iconHint, occupiable = true) {
+// The books colour the furniture per puzzle (purple tables, cream armchairs, a red blanket). An object can carry
+// `color` (its main colour) and `color2` (a plant's pot, the books in a bookcase); each drawing says which of its
+// fixed colours those replace: [part, shade]. Drawings without an entry change their first fill.
+const TINTS = {
+  chair: { '#c48a52': [1, 0], '#d99b5e': [1, 0.18], '#9a6634': [1, -0.25] },
+  armchair: { '#c98f7c': [1, 0], '#b77a67': [1, -0.06], '#dba796': [1, 0.22], '#a86c5a': [1, -0.28] },
+  table: { '#b98552': [1, 0], '#97683b': [1, -0.12] },
+  bed: { '#7aa3c9': [1, 0], '#5f87ad': [1, -0.2] },
+  bookshelf: { '#8a6747': [1, 0], '#d9534f': [2, 0], '#5b8fd1': [2, -0.18], '#e8c55a': [2, 0.3], '#6aa84f': [2, -0.08], '#c27bd1': [2, 0.15] },
+  box: { '#d1a46a': [1, 0], '#a87a43': [1, -0.25] },
+  gift: { '#ee9db4': [1, -0.05], '#f6bccb': [1, 0.2] },
+  locker: { '#7d90b5': [1, -0.1], '#95a7c9': [1, 0.1] },
+  tree: { '#6aa84f': [1, 0], '#8cc56d': [1, 0.25] },
+  shrub: { '#7aa65a': [1, 0], '#a3c97f': [1, 0.3] },
+  register: { '#b89a5a': [1, 0], '#d9c58e': [1, 0.2] },
+  tv: { '#3b3f45': [1, 0], '#5a616b': [1, 0.12] },
+  plant: { '#5c9b3a': [1, 0], '#c46a3a': [2, 0] },
+};
+const tinted = new Map();
+function tint(markup, key, color, color2) {
+  const c = isColor(color) ? color : null;
+  const c2 = isColor(color2) ? color2 : null;
+  if (!c && !c2) return markup;
+  const id = `${key}|${c}|${c2}`;
+  if (tinted.has(id)) return tinted.get(id);
+  let map = TINTS[key];
+  if (!map) {
+    const first = /fill='(#[0-9a-f]{6})'/i.exec(markup);
+    map = first ? { [first[1]]: [1, 0] } : {};
+  }
+  const out = markup.replace(/#[0-9a-f]{6}/gi, (h) => {
+    const m = map[h.toLowerCase()] || map[h];
+    const base = m && (m[0] === 1 ? c : c2);
+    return base ? shade(base, m[1]) : h;
+  });
+  tinted.set(id, out);
+  return out;
+}
+
+// o: the object, for its own colours
+export function objectIcon(type, iconHint, occupiable = true, o = null) {
   const key = iconKey(iconHint) || iconKey(type);
-  if (key) return ICONS[key];
+  if (key) return o ? tint(ICONS[key], key, o.color, o.color2) : ICONS[key];
   return occupiable === false ? GENERIC_SOLID : GENERIC_OCC;
 }
 
@@ -510,7 +611,8 @@ function bedDecor(g) {
     .map(([x, y, w, h]) => [x, y, w, h]);
   const px = hc * 100 + 18;
   const py = hr * 100 + 18;
-  return `${blob(blanket, '#7aa3c9')}<g clip-path='url(#${g.id})'><path d='${g.cells.map(([r, c]) => (g.horiz ? `M${c * 100 + 50} ${r * 100}v100` : `M${c * 100} ${r * 100 + 50}h100`)).join('')}' stroke='#9cbcd9' stroke-width='3'/></g>
+  const col = g.st.blanket || '#7aa3c9';
+  return `${blob(blanket, col)}<g clip-path='url(#${g.id})'><path d='${g.cells.map(([r, c]) => (g.horiz ? `M${c * 100 + 50} ${r * 100}v100` : `M${c * 100} ${r * 100 + 50}h100`)).join('')}' stroke='${shade(col, 0.25)}' stroke-width='3'/></g>
     <rect x='${px}' y='${py}' width='${g.horiz ? 30 : 64}' height='${g.horiz ? 64 : 30}' rx='9' fill='#fff' stroke='#3b2f29' stroke-width='4'/>`;
 }
 function sofaDecor(g) {
@@ -525,7 +627,8 @@ function sofaDecor(g) {
   return `${blob(back, g.st.side)}<path d='${seams}' stroke='${g.st.side}' stroke-width='4' stroke-linecap='round'/>`;
 }
 function shelfDecor(g) {
-  const colors = ['#d9534f', '#5b8fd1', '#e8c55a', '#6aa84f', '#c27bd1'];
+  const b = g.st.second;
+  const colors = b ? [b, shade(b, -0.18), shade(b, 0.3), shade(b, -0.08), shade(b, 0.15)] : ['#d9534f', '#5b8fd1', '#e8c55a', '#6aa84f', '#c27bd1'];
   return g.cells.map(([r, c], i) => {
     const x = c * 100;
     const y = r * 100;
@@ -574,11 +677,18 @@ function wagonDecor(g) {
 let plateSeq = 0;
 // Types drawn in their own shape when they cover several squares.
 // cells: [[r,c],...] of one object. Returns an SVG covering the object's bounding box, or null (use the icon).
-export function objectShapeSvg(type, iconHint, cells) {
+export function objectShapeSvg(type, iconHint, cells, o = null) {
   const key = iconKey(iconHint) || iconKey(type);
   if (key === 'sphinx' && cells?.length > 1) return sphinxSvg(cells);
-  const st = PLATES[key];
-  if (!st || !cells || cells.length < 2) return null;
+  let st = PLATES[key];
+  if (st && isColor(o?.color)) {
+    // a bed keeps its frame and sheets: its colour is the blanket's
+    st = key === 'bed' ? { ...st, blanket: o.color }
+      : { ...st, top: o.color, side: shade(o.color, -0.5), grain: null };
+  }
+  if (st && isColor(o?.color2)) st = { ...st, second: o.color2 };
+  // (a table with its own colour is also drawn as a piece on one square: a flat top that fills it)
+  if (!st || !cells || (cells.length < 2 && !(key === 'table' && isColor(o?.color)))) return null;
   const r0 = Math.min(...cells.map((x) => x[0]));
   const c0 = Math.min(...cells.map((x) => x[1]));
   const local = cells.map(([r, c]) => [r - r0, c - c0]);

@@ -27,15 +27,35 @@ export function analyseAsync(p) {
   });
 }
 
-// The next explaining hint (can take a moment on big puzzles, so off the main thread too).
+// The next explaining hint (can take a moment on big puzzles, so off the main thread too). The worker stays for the
+// next hint of the same puzzle: what it worked out about the board is still there then, which saves about half the time.
+const HINT_IDLE_MS = 180000;
+let hintWorker = null; // { worker, key, busy, timer }
+const dropHintWorker = (h) => { clearTimeout(h.timer); h.worker.terminate(); if (hintWorker === h) hintWorker = null; };
 export function hintAsync(p, placed, sol, known, truth, marks) {
   return new Promise((resolve) => {
-    const worker = startWorker();
-    const local = () => { worker?.terminate(); resolve(nextHint(p, placed, sol, known, truth, marks)); };
-    if (!worker) { setTimeout(local, 0); return; }
-    worker.onmessage = (e) => { worker.terminate(); resolve(e.data.hint); };
-    worker.onerror = (e) => { e.preventDefault?.(); local(); };
-    worker.postMessage({ puzzle: plainOf(p), hint: { placed, sol, known, truth, marks } });
+    const puzzle = plainOf(p);
+    const key = JSON.stringify(puzzle);
+    if (hintWorker && (hintWorker.busy || hintWorker.key !== key)) {
+      if (hintWorker.busy) hintWorker = null; // (it goes away by itself when its answer is there)
+      else dropHintWorker(hintWorker);
+    }
+    let h = hintWorker;
+    if (!h) {
+      const worker = startWorker();
+      if (!worker) { setTimeout(() => resolve(nextHint(p, placed, sol, known, truth, marks)), 0); return; }
+      h = hintWorker = { worker, key };
+    }
+    clearTimeout(h.timer);
+    h.busy = true;
+    h.worker.onmessage = (e) => {
+      h.busy = false;
+      if (hintWorker === h) h.timer = setTimeout(() => dropHintWorker(h), HINT_IDLE_MS);
+      else dropHintWorker(h);
+      resolve(e.data.hint);
+    };
+    h.worker.onerror = (e) => { e.preventDefault?.(); dropHintWorker(h); resolve(nextHint(p, placed, sol, known, truth, marks)); };
+    h.worker.postMessage({ puzzle, puzzleKey: key, hint: { placed, sol, known, truth, marks } });
   });
 }
 

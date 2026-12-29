@@ -4,6 +4,7 @@ import { normalizePuzzle } from './model.js';
 import { analyse, diagnose } from './solver.js';
 import { nextHint } from './explain.js';
 
+let last = null;
 self.onmessage = (e) => {
   if (e.data.scanCheck) {
     let out;
@@ -17,7 +18,9 @@ self.onmessage = (e) => {
     self.postMessage({ scanCheck: out });
     return;
   }
-  const p = normalizePuzzle(e.data.puzzle);
+  // (the same puzzle as last time: keep the board, everything worked out about it hangs on it)
+  const p = last && e.data.puzzleKey && last.key === e.data.puzzleKey ? last.p : normalizePuzzle(e.data.puzzle);
+  last = { key: e.data.puzzleKey, p };
   if (e.data.hint) {
     const { placed, sol, known, truth, marks } = e.data.hint;
     self.postMessage({ hint: nextHint(p, placed, sol, known, truth, marks) });

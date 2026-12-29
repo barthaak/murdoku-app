@@ -111,6 +111,51 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 // redraw the current page without jumping back to the top (after moving puzzles between folders)
 const refresh = () => { const y = scrollY; route(); scrollTo(0, y); };
 
+// The home screen after a sync. Another device that is playing sends something every few seconds, so: only redraw when
+// something on it looks different now, not under a finger, a rolling page, a selection or an open window (it waits for
+// those), and keep in place what the player is looking at, also when the rows above it grew.
+let homeStale = null; // { force, timer }: a redraw that is waiting
+let touching = 0; // since when a finger is down (0: none; one that was never seen lifting stops counting)
+let scrolledAt = 0;
+addEventListener('touchstart', () => { touching = Date.now(); }, { passive: true, capture: true });
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, (e) => { if (!e.touches.length) touching = 0; }, { passive: true, capture: true });
+addEventListener('scroll', () => { scrolledAt = Date.now(); }, { passive: true });
+function syncHome(force) {
+  clearTimeout(homeStale?.timer);
+  homeStale = { force: force || !!homeStale?.force };
+  if (!current?.look) { homeStale = null; return; } // (another page by now: home is drawn anew when it opens)
+  if (Date.now() - touching < 10000 || Date.now() - scrolledAt < 400 || current.selecting() || document.querySelector('.modal-back')) {
+    homeStale.timer = setTimeout(() => syncHome(false), 400);
+    return;
+  }
+  const redraw = homeStale.force || current.look !== homeLook(allPuzzles());
+  homeStale = null;
+  if (!redraw) return;
+  // the first folder or puzzle in a folder that is (partly) in view: that one stays where it is
+  const at = [...root.querySelectorAll('.folder > summary, .folder[open] .pcard')].find((x) => x.getBoundingClientRect().bottom > 0);
+  const inView = at && at.getBoundingClientRect().top < innerHeight / 2 && scrollY > 0;
+  const was = inView && { folder: at.closest('.folder').dataset.key, id: at.dataset.id, top: at.getBoundingClientRect().top };
+  refresh();
+  if (!was) return;
+  const folder = [...root.querySelectorAll('.folder')].find((x) => x.dataset.key === was.folder);
+  const now = was.id ? [...(folder?.querySelectorAll('.pcard') || [])].find((x) => x.dataset.id === was.id) : folder?.querySelector('summary');
+  if (now) scrollBy(0, now.getBoundingClientRect().top - was.top);
+}
+// everything on the home screen that a sync can change, except how the puzzles themselves look
+const homeLook = (list) => JSON.stringify([activeProfile()?.name, chapterList().map((c) => [c.id, c.title, c.number, c.ruleName, c.off]), recentPuzzles(list).map((x) => x.id),
+  list.map((x) => { const g = currentProgress(x); return [x.id, x.chapters, g?.solved ? g.elapsed || 1 : isBusy(g)]; })]);
+// recently opened (8), the same on every device (synced): newest first by the last open or the last move,
+// whichever is later; one taken out by hand stays out until it is opened or played again
+const RECENT = 8;
+function recentPuzzles(list) {
+  const rec = recentOf();
+  const lastUse = (x) => Math.max(rec[x.id]?.opened || 0, currentProgress(x)?.updatedAt || 0);
+  return list
+    .filter((x) => lastUse(x) > (rec[x.id]?.hidden || 0))
+    .sort((a, b) => lastUse(b) - lastUse(a))
+    .slice(0, RECENT);
+}
+
 // ---------------- home ----------------
 function showHome() {
   const list = allPuzzles();
@@ -352,7 +397,7 @@ function showHome() {
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', cancelPress);
   document.addEventListener('pointercancel', cancelPress);
-  current = { back() { if (!selecting) return false; setSelecting(false); return true; }, destroy() {
+  current = { look: homeLook(list), selecting: () => selecting, back() { if (!selecting) return false; setSelecting(false); return true; }, destroy() {
     thumbs.stop();
     removeEventListener('popstate', onPop);
     removeEventListener('keydown', onEsc);
@@ -362,15 +407,7 @@ function showHome() {
     document.removeEventListener('pointercancel', cancelPress);
   } };
 
-  // recently opened (8), the same on every device (synced): newest first by the last open or the last move,
-  // whichever is later; one taken out by hand stays out until it is opened or played again
-  const RECENT = 8;
-  const rec = recentOf();
-  const lastUse = (x) => Math.max(rec[x.id]?.opened || 0, currentProgress(x)?.updatedAt || 0);
-  const recent = list
-    .filter((x) => lastUse(x) > (rec[x.id]?.hidden || 0))
-    .sort((a, b) => lastUse(b) - lastUse(a))
-    .slice(0, RECENT);
+  const recent = recentPuzzles(list);
   // (always there, so the home screen looks the same from the first day; empty at first or after taking them all out)
   listEl.appendChild(h(`<h2 class="h-sec">🕘 ${t('recentOpened')}</h2>`));
   if (recent.length) {
@@ -421,6 +458,7 @@ function showHome() {
         ${ch ? `<button class="iconbtn f-edit" title="${t('chapterEdit')}" aria-label="${t('chapterEdit')}">✏️</button>` : ''}
         <span class="f-bar"><i style="width:${pct}%"></i><b style="width:${items.length ? Math.round((busyN / items.length) * 100) : 0}%"></b></span></summary>
       <div class="h-grid"></div></details>`);
+    folder.dataset.key = key;
     const grid = folder.querySelector('.h-grid');
     if (!items.length) grid.appendChild(h(`<p class="muted f-empty">${t('emptyFolder')}</p>`));
     let filled = false;
@@ -1425,10 +1463,16 @@ function onPulled(d) {
   settings.hiddenAt = d.state.hidden.at;
   const [, view, id] = location.hash.split('/');
   const pid = id && decodeURIComponent(id);
-  if (!view) return route();
+  if (!view) return syncHome(d.puzzles.size > 0 || d.chapters);
   if (view === 'play' && (d.puzzles.has(pid) || d.progress.has(pid))) {
+    // (the page, the cards and the selected person stay as the player has them)
+    const boxes = ['.cards', '.g-suspects', '.g-main', '.g-note'];
+    const was = boxes.map((s) => { const x = root.querySelector(s); return x && [x.scrollLeft, x.scrollTop]; });
+    const chosen = current?.selected?.();
     current?.supersede?.();
-    route();
+    refresh();
+    if (chosen != null) current?.select?.(chosen);
+    boxes.forEach((s, i) => { const x = root.querySelector(s); if (x && was[i]) [x.scrollLeft, x.scrollTop] = was[i]; });
     toast('⟳ ' + t('syncUpdated'));
   }
 }

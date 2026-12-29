@@ -2341,6 +2341,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   });
 
   return {
+    selected: () => selected,
+    select: (i) => { if (i < n) select(i); },
     supersede() {
       superseded = true;
     },

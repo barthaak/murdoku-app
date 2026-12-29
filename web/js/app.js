@@ -224,6 +224,11 @@ function showHome() {
     if (!on) sel.clear();
     showSel();
   };
+  // tapping a card while selecting; taking out the last one ends the selection
+  const toggleSel = (id) => {
+    if (sel.has(id)) sel.delete(id); else sel.add(id);
+    if (sel.size) showSel(); else setSelecting(false);
+  };
   const onPop = () => { if (selStep) { selStep = false; if (selecting) { selecting = false; sel.clear(); showSel(); } } };
   const onEsc = (e) => { if (e.key === 'Escape' && selecting && !document.querySelector('.modal-back')) setSelecting(false); };
   addEventListener('popstate', onPop);
@@ -287,7 +292,7 @@ function showHome() {
     // the whole card opens the puzzle (or, while selecting, toggles it); the buttons do their own thing
     c.addEventListener('click', (e) => {
       if (e.target.closest('button') || c.justHeld) return;
-      if (selecting) { if (sel.has(raw.id)) sel.delete(raw.id); else sel.add(raw.id); showSel(); return; }
+      if (selecting) { toggleSel(raw.id); return; }
       go(`#/play/${encodeURIComponent(raw.id)}`);
     });
     c.querySelector('.play').addEventListener('click', () => go(`#/play/${encodeURIComponent(raw.id)}`));
@@ -321,12 +326,18 @@ function showHome() {
       cancelPress();
       press = { c, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
         press = null;
-        if (!selecting) { sel.add(id); setSelecting(true); } else if (sel.has(id)) sel.delete(id); else sel.add(id);
-        showSel();
+        if (!selecting) { sel.add(id); setSelecting(true); } else toggleSel(id);
         navigator.vibrate?.(30);
         // the click that follows letting go must not open the puzzle or toggle it back
+        // (however long the finger stays down)
         c.justHeld = true;
-        setTimeout(() => { c.justHeld = false; }, 700);
+        const released = () => {
+          removeEventListener('pointerup', released);
+          removeEventListener('pointercancel', released);
+          setTimeout(() => { c.justHeld = false; }, 300);
+        };
+        addEventListener('pointerup', released);
+        addEventListener('pointercancel', released);
       }, HOLD) };
     });
     c.addEventListener('contextmenu', (e) => e.preventDefault()); // no browser menu on a long press

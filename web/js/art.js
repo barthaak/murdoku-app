@@ -2,6 +2,7 @@
 // Every object type maps to a drawn icon; words are only shown when a puzzle explicitly labels an object.
 
 import { BOOK_ICONS, BOOK_TINTS } from './book-icons.js';
+import { hasItems, itemsSvg } from './table-items.js';
 
 const svgUrl = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 const P = (w, h, body) => `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>${body}</svg>`;
@@ -540,7 +541,7 @@ export function hasIcon(word) {
 // Canonical object types (offered in the editor and to the scanner).
 // (a rug is not an object but terrain "carpet": things can stand on it)
 // (nor are these: other drawings of a type, given as its `icon`, so that clues keep saying "a tree", "a bed")
-export const ICON_VARIANTS = ['baretree', 'hydrangea', 'berrybush', 'agave', 'falconstatue', 'jackalstatue', 'openchest', 'sidecannon', 'coveredwagon', 'minecart', 'scrolls', 'furbed', 'roundtable', 'waterwheel'];
+export const ICON_VARIANTS = ['baretree', 'hydrangea', 'berrybush', 'agave', 'falconstatue', 'jackalstatue', 'openchest', 'opensafe', 'sidecannon', 'coveredwagon', 'minecart', 'scrolls', 'furbed', 'roundtable', 'waterwheel'];
 export const OBJECT_TYPES = Object.keys(ICONS).filter((k) => !['pony', 'campfire', 'plate', 'carpet', ...ICON_VARIANTS].includes(k));
 
 // ---------------------------------------------------------------- ships
@@ -580,7 +581,7 @@ export function avatarColor(i) {
 
 // Dutch names of the object types (editor labels).
 export const OBJECT_NL = {
-  tree: 'boom', pine: 'spar', baretree: 'kale boom', hydrangea: 'hortensia', reed: 'riet', papyrus: 'papyrus', scrolls: 'papyrusrollen', falconstatue: 'valkenbeeld', jackalstatue: 'jakhalsbeeld', openchest: 'open schatkist', sidecannon: 'kanon (zijkant)', ox: 'os', coveredwagon: 'huifkar', roundtable: 'ronde tafel', furbed: 'bed met vacht', berrybush: 'bessenstruik', agave: 'agave', minecart: 'mijnkarretje', tub: 'kuip', waterwheel: 'waterrad', palm: 'palm', shrub: 'struik', plant: 'plant', flower: 'bloem', cactus: 'cactus', rock: 'rots', log: 'boomstam', hay: 'hooi',
+  tree: 'boom', pine: 'spar', baretree: 'kale boom', hydrangea: 'hortensia', reed: 'riet', papyrus: 'papyrus', scrolls: 'papyrusrollen', falconstatue: 'valkenbeeld', jackalstatue: 'jakhalsbeeld', openchest: 'open schatkist', opensafe: 'open kluis', sidecannon: 'kanon (zijkant)', ox: 'os', coveredwagon: 'huifkar', roundtable: 'ronde tafel', furbed: 'bed met vacht', berrybush: 'bessenstruik', agave: 'agave', minecart: 'mijnkarretje', tub: 'kuip', waterwheel: 'waterrad', palm: 'palm', shrub: 'struik', plant: 'plant', flower: 'bloem', cactus: 'cactus', rock: 'rots', log: 'boomstam', hay: 'hooi',
   shark: 'haai', fish: 'vis', horse: 'paard', donkey: 'ezel', bison: 'bizon', cow: 'koe', sheep: 'schaap', pig: 'varken', chicken: 'kip', dog: 'hond', cat: 'kat',
   chest: 'kist', safe: 'kluis', dynamite: 'dynamiet', register: 'kassa', counter: 'toonbank', box: 'doos', barrel: 'ton', basket: 'mand', bag: 'zak', bucket: 'emmer', bowl: 'schaal', pot: 'pan',
   chair: 'stoel', armchair: 'fauteuil', stool: 'kruk', bench: 'bankje', table: 'tafel', desk: 'bureau', bed: 'bed', sofa: 'bank', cabinet: 'kast', bookshelf: 'boekenkast',
@@ -737,7 +738,7 @@ export function objectShapeSvg(type, iconHint, cells, o = null) {
   }
   if (st && isColor(o?.color2)) st = { ...st, second: o.color2 };
   // (a table with its own colour is also drawn as a piece on one square: a flat top that fills it)
-  if (!st || !cells || (cells.length < 2 && !(key === 'table' && isColor(o?.color)))) return null;
+  if (!st || !cells || (cells.length < 2 && !(key === 'table' && isColor(o?.color)) && !hasItems(o))) return null;
   const r0 = Math.min(...cells.map((x) => x[0]));
   const c0 = Math.min(...cells.map((x) => x[1]));
   const local = cells.map(([r, c]) => [r - r0, c - c0]);
@@ -755,7 +756,7 @@ export function objectShapeSvg(type, iconHint, cells, o = null) {
   }
   return `<svg class='plate' viewBox='0 0 ${w * 100} ${h * 100}' preserveAspectRatio='none' aria-hidden='true'>
     <defs><clipPath id='${g.id}'>${rectsSvg(body)}</clipPath></defs>
-    ${blob(body, st.side, 8)}${blob(body, st.top)}${grain}${st.decor ? st.decor(g) : ''}
+    ${blob(body, st.side, 8)}${blob(body, st.top)}${grain}${st.decor ? st.decor(g) : ''}${hasItems(o) ? itemsSvg({ ...o, cells }, r0, c0) : ''}
   </svg>`;
 }
 

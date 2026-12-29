@@ -471,7 +471,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       const types = [...new Set([...used, brush.objType])];
       const icon = (ty) => `<span class="oic">${objectIcon(ty, null, true)}</span>`;
       opts = `<div class="osel ${selObj ? 'on' : ''}">${selObj
-        ? `<b>${icon(selObj.type)}${esc(objName(selObj.type))}</b><small>${t('objSelected', selObj.cells.length)}</small>
+        ? `<b><span class="oic">${objectIcon(selObj.type, selObj.icon, true, selObj)}</span>${esc(objName(selObj.type))}</b><small>${t('objSelected', selObj.cells.length)}</small>
            <button class="btn small odel">🗑 ${t('remove')}</button><button class="btn small ounsel">✕ ${t('objDeselect')}</button>`
         : `<small>${t('objNone')}</small>`}</div>
         <div class="chips">${types.map((ty) => `<button class="chip ochip ${brush.objType === ty ? 'on' : ''}" data-ty="${esc(ty)}">${icon(ty)}${esc(objName(ty))}</button>`).join('')}

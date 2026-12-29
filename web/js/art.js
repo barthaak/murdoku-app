@@ -1,6 +1,8 @@
 // Original tile art in a flat "puzzle book" style: terrain patterns (CSS backgrounds) and object icons (inline SVG).
 // Every object type maps to a drawn icon; words are only shown when a puzzle explicitly labels an object.
 
+import { BOOK_ICONS, BOOK_TINTS } from './book-icons.js';
+
 const svgUrl = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 const P = (w, h, body) => `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>${body}</svg>`;
 
@@ -256,6 +258,7 @@ const ICONS = {
   table: svg(`<rect x='6' y='16' width='52' height='32' rx='5' fill='#b98552' ${O}/><path d='M6 26h52M6 38h52' stroke='#97683b' stroke-width='2'/><rect x='6' y='16' width='52' height='32' rx='5' fill='none' ${O}/>`),
   counter: svg(`<rect x='4' y='18' width='56' height='28' rx='3' fill='#9c6b3c' ${O}/><path d='M4 26h56' stroke='#7d5530' stroke-width='2'/><rect x='4' y='18' width='56' height='28' rx='3' fill='none' ${O}/>`),
   desk: svg(`<rect x='4' y='18' width='56' height='10' rx='2' fill='#a8763f' ${O}/><rect x='38' y='28' width='18' height='28' fill='#c48a52' ${O}/><path d='M38 40h18M8 28v28' ${O}/><circle cx='47' cy='34' r='1.6' fill='#3b2f29'/><circle cx='47' cy='47' r='1.6' fill='#3b2f29'/>`),
+  furbed: null,
   bed: svg(`<rect x='10' y='4' width='44' height='56' rx='5' fill='#a8763f' ${O}/><rect x='14' y='8' width='36' height='48' rx='3' fill='#f3efe6' ${O}/><rect x='18' y='11' width='28' height='11' rx='4' fill='#ffffff' ${O}/><path d='M14 28h36v28H14z' fill='#7aa3c9' ${O}/><path d='M14 34h36' stroke='#5f87ad' stroke-width='2'/>`),
   sofa: svg(`<rect x='6' y='14' width='52' height='22' rx='7' fill='#7f9ec2' ${O}/><rect x='4' y='28' width='12' height='22' rx='5' fill='#6a88ab' ${O}/><rect x='48' y='28' width='12' height='22' rx='5' fill='#6a88ab' ${O}/><rect x='14' y='32' width='36' height='14' rx='4' fill='#98b5d6' ${O}/><path d='M32 32v14' stroke='#6a88ab' stroke-width='2'/>`),
   cabinet: svg(`<rect x='12' y='4' width='40' height='54' rx='3' fill='#8a6747' ${O}/><path d='M32 8v46' ${O}/><rect x='16' y='8' width='12' height='46' rx='1' fill='#a07b57'/><rect x='36' y='8' width='12' height='46' rx='1' fill='#a07b57'/><path d='M32 8v46' ${O}/><circle cx='28' cy='31' r='1.8' fill='#e8c55a'/><circle cx='36' cy='31' r='1.8' fill='#e8c55a'/><path d='M16 58v3M48 58v3' ${O}/>`),
@@ -344,8 +347,12 @@ Object.assign(ICONS, {
   carpet: svg(`<rect x='8' y='14' width='48' height='36' rx='3' fill='#e3a94f' ${O}/><rect x='15' y='21' width='34' height='22' fill='none' stroke='#f6d898' stroke-width='3' stroke-dasharray='6 4'/><path d='M8 18H4M8 26H4M8 34H4M8 42H4M56 18h4M56 26h4M56 34h4M56 42h4' stroke='#b07a2e' stroke-width='2'/>`),
   urn: svg(`<path d='M24 8h16v6c8 4 12 12 12 20 0 12-8 22-20 22S12 46 12 34c0-8 4-16 12-20z' fill='#c97b4a' ${O}/><path d='M16 34h32' stroke='#7a3f22' stroke-width='3'/>`),
 });
+ICONS.reed = ICONS.papyrus; // the plant (papyrus itself is a pile of sheets)
+Object.assign(ICONS, BOOK_ICONS); // these drawings win from the simple ones above
+ICONS.furbed = ICONS.bed;
 ICONS.plate = ICONS.bowl;
-ICONS.crate = ICONS.box;
+ICONS.pony = ICONS.horse;
+ICONS.campfire = ICONS.fire;
 
 // Words (English plural / Dutch / near-synonyms) → icon key.
 const ALIAS = {
@@ -364,7 +371,7 @@ const ALIAS = {
   kassa: 'register', 'cash register': 'register', till: 'register', kasregister: 'register',
   toonbank: 'counter', balie: 'counter', bar: 'counter', bureautafel: 'desk', werkbank: 'table', workbench: 'table',
   kist: 'box', kisten: 'box', schatkist: 'chest', 'treasure chest': 'chest', treasure: 'chest', trunk: 'chest', koffer: 'chest',
-  doos: 'box', krat: 'box', crate: 'box', kratten: 'box', boxes: 'box', package: 'box', pakket: 'box',
+  doos: 'box', krat: 'crate', kratten: 'crate', crates: 'crate', boxes: 'box', package: 'box', pakket: 'box',
   ton: 'barrel', vat: 'barrel', barrels: 'barrel', keg: 'barrel', cask: 'barrel', tonnen: 'barrel',
   mand: 'basket', manden: 'basket', baskets: 'basket', zak: 'bag', sack: 'bag', bags: 'bag', zakken: 'bag', sac: 'bag', meelzak: 'bag',
   emmer: 'bucket', pail: 'bucket', kom: 'bowl', schaal: 'bowl', plate: 'bowl', bord: 'bowl', dish: 'bowl', trough: 'bowl', trog: 'bowl',
@@ -386,16 +393,16 @@ const ALIAS = {
   vlot: 'raft', boot: 'boat', bootje: 'boat', sloep: 'rowboat', roeiboot: 'rowboat', canoe: 'rowboat', kano: 'rowboat', kayak: 'rowboat',
   zon: 'sun', ra: 'sun', boog: 'bow', 'pijl en boog': 'bow', bijl: 'axe', 'stenen bijl': 'axe', hatchet: 'axe',
   wolven: 'wolf', jakhals: 'wolf', jackal: 'wolf', anubis: 'wolf', everzwijn: 'boar', 'wild boar': 'boar', zwijn: 'boar',
-  sabeltandtijger: 'tiger', sabretooth: 'tiger', 'sabre-tooth tiger': 'tiger', tijger: 'tiger', kruik: 'jug', pot: 'pot', pilaar: 'pillar', zuil: 'pillar', column: 'pillar',
+  sabeltandtijger: 'tiger', sabretooth: 'tiger', 'sabre-tooth tiger': 'tiger', tijger: 'tiger', kruik: 'jug', pilaar: 'pillar', zuil: 'pillar', column: 'pillar',
   kameel: 'camel', dromedaris: 'camel', krokodil: 'crocodile', sarcofaag: 'sarcophagus', mummie: 'sarcophagus', modderplas: 'puddle', modder: 'puddle', mud: 'puddle', plas: 'puddle',
   wapenrek: 'weaponrack', 'weapon rack': 'weaponrack', kolen: 'coal', steenkool: 'coal', hangmat: 'hammock', bot: 'bones', bone: 'bones',
   bessen: 'basket', berries: 'basket',
-  rack: 'weaponrack', speerrek: 'weaponrack', steenpuin: 'rubble', puin: 'rubble', debris: 'rubble', mammoet: 'mammoth', beer: 'bear', aap: 'monkey', schelp: 'shell', wak: 'hole', 'ice hole': 'hole',
-  papyrusstengels: 'papyrus', riet: 'papyrus', reed: 'papyrus', reeds: 'papyrus', waterlelie: 'lily', 'water lily': 'lily', lotus: 'lily', graan: 'grain', korenschoof: 'grain', wheat: 'grain', tarwe: 'grain',
+  'open chest': 'openchest', 'covered wagon': 'coveredwagon', huifwagen: 'coveredwagon', spar: 'pine', 'bare tree': 'baretree', 'round table': 'roundtable', rack: 'weaponrack', speerrek: 'weaponrack', steenpuin: 'rubble', puin: 'rubble', debris: 'rubble', mammoet: 'mammoth', beer: 'bear', aap: 'monkey', schelp: 'shell', wak: 'hole', 'ice hole': 'hole',
+  papyrusstengels: 'reed', riet: 'reed', reeds: 'reed', papyrusrollen: 'scrolls', scroll: 'scrolls', rollen: 'scrolls', waterlelie: 'lily', 'water lily': 'lily', lotus: 'lily', graan: 'grain', korenschoof: 'grain', wheat: 'grain', tarwe: 'grain',
   zandsteen: 'block', 'blok zandsteen': 'block', 'stone block': 'block', sfinx: 'sphinx', doodskist: 'coffin', gouderts: 'gold', goud: 'gold', 'gold ore': 'gold', nugget: 'gold', bloed: 'blood', 'plas bloed': 'blood',
   katapult: 'catapult', cadeau: 'gift', cadeautje: 'gift', present: 'gift', bokszak: 'punchbag', 'punching bag': 'punchbag', kluisje: 'locker', kluisjes: 'locker', olievlek: 'oil', olie: 'oil', 'oil spill': 'oil', benzinepomp: 'pump', tankstation: 'pump', 'gas pump': 'pump', 'petrol pump': 'pump',
   handdoek: 'towel', leeuw: 'lion', pompoen: 'pumpkin', vuilnisbak: 'bin', prullenbak: 'bin', 'trash can': 'bin', 'garbage can': 'bin', trash: 'bin', huis: 'house', hut: 'house', weefgetouw: 'loom', tijdmachine: 'timemachine', 'time machine': 'timemachine', vaas: 'vase', amfoor: 'urn',
-  stall: 'counter', stand: 'counter', kraam: 'counter', mijnkarretje: 'wagon', rijtuig: 'wagon', os: 'cow', bizons: 'bison',
+  stall: 'counter', stand: 'counter', kraam: 'counter', mijnkarretje: 'minecart', 'mine cart': 'minecart', agaves: 'agave', waterrad: 'waterwheel', 'water wheel': 'waterwheel', rijtuig: 'wagon', os: 'ox', bizons: 'bison',
   touw: 'rope', boek: 'book', books: 'book', boeken: 'book', edelsteen: 'gem', diamond: 'gem', diamant: 'gem', jewel: 'gem', sleutel: 'key', fles: 'bottle',
 };
 
@@ -442,8 +449,8 @@ const TINTS = {
   palm: { '#5c9b3a': [1, 0], '#7dba57': [1, 0.2], '#a8763f': [2, 0], '#7f562b': [2, -0.25] },
   shark: { '#5d6670': [1, 0] },
   cannon: { '#4a4f55': [1, 0], '#a8763f': [2, 0] },
-  papyrus: { '#5c9b3a': [1, -0.25], '#9cc56d': [1, 0] },
-  crocodile: { '#6f9a4a': [1, 0], '#4f7a32': [1, -0.25] },
+  ...BOOK_TINTS,
+  reed: { '#5c9b3a': [1, -0.25], '#9cc56d': [1, 0] },
 };
 const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const lightness = (h) => { const [r, g, b] = rgbOf(h); return r * 0.3 + g * 0.59 + b * 0.11; };
@@ -519,7 +526,8 @@ export function fitIconSvg(markup, w, h) {
 // one object. Everything else (a chair, a shrub, a tree) is one thing per square, also side by side.
 const SPANNING = new Set(['bed', 'sofa', 'bench', 'bookshelf', 'cabinet', 'piano', 'bath', 'stove', 'oven', 'wagon', 'raft',
   'sarcophagus', 'coffin', 'sphinx', 'hammock', 'car', 'workbench', 'well', 'mammoth', 'boat', 'ship', 'canoe', 'cart',
-  'carriage', 'train', 'tent', 'counter', 'desk', 'bar', 'altar', 'stand', 'wheel', 'pool', 'fountain', 'bridge']);
+  'carriage', 'train', 'tent', 'counter', 'desk', 'bar', 'altar', 'stand', 'wheel', 'pool', 'fountain', 'bridge',
+  'coveredwagon', 'minecart', 'roundtable', 'waterwheel']);
 export function spansSquares(type, iconHint) {
   const key = iconKey(iconHint) || iconKey(type) || String(type || '').toLowerCase();
   return key !== 'armchair' && (SPANNING.has(key) || key in PLATES);
@@ -531,7 +539,9 @@ export function hasIcon(word) {
 
 // Canonical object types (offered in the editor and to the scanner).
 // (a rug is not an object but terrain "carpet": things can stand on it)
-export const OBJECT_TYPES = Object.keys(ICONS).filter((k) => !['pony', 'campfire', 'plate', 'crate', 'carpet'].includes(k));
+// (nor are these: other drawings of a type, given as its `icon`, so that clues keep saying "a tree", "a bed")
+export const ICON_VARIANTS = ['baretree', 'hydrangea', 'berrybush', 'agave', 'falconstatue', 'jackalstatue', 'openchest', 'sidecannon', 'coveredwagon', 'minecart', 'scrolls', 'furbed', 'roundtable', 'waterwheel'];
+export const OBJECT_TYPES = Object.keys(ICONS).filter((k) => !['pony', 'campfire', 'plate', 'carpet', ...ICON_VARIANTS].includes(k));
 
 // ---------------------------------------------------------------- ships
 // A wooden hull filling a w×h block of cells (100 units per cell): round stern, pointed bow, plank deck.
@@ -570,7 +580,7 @@ export function avatarColor(i) {
 
 // Dutch names of the object types (editor labels).
 export const OBJECT_NL = {
-  tree: 'boom', pine: 'den', palm: 'palm', shrub: 'struik', plant: 'plant', flower: 'bloem', cactus: 'cactus', rock: 'rots', log: 'boomstam', hay: 'hooi',
+  tree: 'boom', pine: 'spar', baretree: 'kale boom', hydrangea: 'hortensia', reed: 'riet', papyrus: 'papyrus', scrolls: 'papyrusrollen', falconstatue: 'valkenbeeld', jackalstatue: 'jakhalsbeeld', openchest: 'open schatkist', sidecannon: 'kanon (zijkant)', ox: 'os', coveredwagon: 'huifkar', roundtable: 'ronde tafel', furbed: 'bed met vacht', berrybush: 'bessenstruik', agave: 'agave', minecart: 'mijnkarretje', tub: 'kuip', waterwheel: 'waterrad', palm: 'palm', shrub: 'struik', plant: 'plant', flower: 'bloem', cactus: 'cactus', rock: 'rots', log: 'boomstam', hay: 'hooi',
   shark: 'haai', fish: 'vis', horse: 'paard', donkey: 'ezel', bison: 'bizon', cow: 'koe', sheep: 'schaap', pig: 'varken', chicken: 'kip', dog: 'hond', cat: 'kat',
   chest: 'kist', safe: 'kluis', dynamite: 'dynamiet', register: 'kassa', counter: 'toonbank', box: 'doos', barrel: 'ton', basket: 'mand', bag: 'zak', bucket: 'emmer', bowl: 'schaal', pot: 'pan',
   chair: 'stoel', armchair: 'fauteuil', stool: 'kruk', bench: 'bankje', table: 'tafel', desk: 'bureau', bed: 'bed', sofa: 'bank', cabinet: 'kast', bookshelf: 'boekenkast',
@@ -601,6 +611,7 @@ const PLATES = {
   raft: { top: '#c9a26b', side: '#8a6a3a', grain: '#a5834f' },
   wagon: { top: '#c48a52', side: '#8a5a2c', grain: '#a06d3c', decor: wagonDecor },
   bed: { top: '#f3efe6', side: '#a8763f', decor: bedDecor },
+  furbed: { top: '#ead9c4', side: '#7a5a3c', decor: furBedDecor },
   sofa: { top: '#98b5d6', side: '#5f7fa3', decor: sofaDecor },
   armchair: { top: '#c98a6b', side: '#8f5a43', decor: sofaDecor },
   bookshelf: { top: '#8a6747', side: '#5a412b', decor: shelfDecor },
@@ -638,6 +649,20 @@ function bedDecor(g) {
   const col = g.st.blanket || '#7aa3c9';
   return `${blob(blanket, col)}<g clip-path='url(#${g.id})'><path d='${g.cells.map(([r, c]) => (g.horiz ? `M${c * 100 + 50} ${r * 100}v100` : `M${c * 100} ${r * 100 + 50}h100`)).join('')}' stroke='${shade(col, 0.25)}' stroke-width='3'/></g>
     <rect x='${px}' y='${py}' width='${g.horiz ? 30 : 64}' height='${g.horiz ? 64 : 30}' rx='9' fill='#fff' stroke='#3b2f29' stroke-width='4'/>`;
+}
+// the prehistoric bed: a hide with a ragged edge instead of a blanket, and a fur pillow
+function furBedDecor(g) {
+  const col = g.st.blanket || '#b58a6a';
+  const [W, H] = [g.w * 100, g.h * 100];
+  const [len, wid] = g.horiz ? [W, H] : [H, W];
+  const at = (u, v) => (g.horiz ? `${u} ${v}` : `${v} ${u}`); // u: from the pillow to the foot
+  const hide = [[len * 0.44, 22], [len * 0.52, 12], [len * 0.6, 20], [len * 0.72, 8], [len * 0.82, 18], [len * 0.93, 6], [len - 14, 26], [len - 22, wid * 0.4], [len - 8, wid * 0.55], [len - 18, wid - 30],
+    [len * 0.93, wid - 8], [len * 0.8, wid - 20], [len * 0.7, wid - 9], [len * 0.58, wid - 21], [len * 0.47, wid - 14], [len * 0.42, wid * 0.7], [len * 0.47, wid * 0.52], [len * 0.4, wid * 0.36]];
+  const spots = [[0.58, 0.36, 7], [0.7, 0.62, 9], [0.83, 0.34, 8], [0.87, 0.68, 6], [0.57, 0.7, 5], [0.71, 0.3, 4]];
+  const pil = [[20, 24], [30, 17], [46, 21], [58, 16], [64, 30], [60, wid * 0.5], [65, wid - 32], [54, wid - 20], [40, wid - 25], [26, wid - 19], [17, wid - 34], [21, wid * 0.5]];
+  return `<path d='M${hide.map(([u, v]) => at(u, v)).join('L')}z' fill='${col}' stroke='#3b2f29' stroke-width='4.5' stroke-linejoin='round'/>`
+    + `<g fill='${shade(col, -0.22)}'>${spots.map(([u, v, r]) => { const [x, y] = at(u * len, v * wid).split(' '); return `<circle cx='${x}' cy='${y}' r='${r}'/>`; }).join('')}</g>`
+    + `<path d='M${pil.map(([u, v]) => at(u, v)).join('L')}z' fill='${shade(col, 0.45)}' stroke='#3b2f29' stroke-width='4' stroke-linejoin='round'/>`;
 }
 function sofaDecor(g) {
   // back rest along the outer top edge (left edge when the sofa stands vertically), seams between the cushions
@@ -707,7 +732,7 @@ export function objectShapeSvg(type, iconHint, cells, o = null) {
   let st = PLATES[key];
   if (st && isColor(o?.color)) {
     // a bed keeps its frame and sheets: its colour is the blanket's
-    st = key === 'bed' ? { ...st, blanket: o.color }
+    st = key === 'bed' || key === 'furbed' ? { ...st, blanket: o.color }
       : { ...st, top: o.color, side: shade(o.color, -0.5), grain: null };
   }
   if (st && isColor(o?.color2)) st = { ...st, second: o.color2 };

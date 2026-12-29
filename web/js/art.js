@@ -247,8 +247,9 @@ const ICONS = {
   plate: null,
   crate: null,
 
-  chair: svg(`<rect x='18' y='6' width='28' height='26' rx='4' fill='#c48a52' ${O}/><path d='M24 12v16M32 12v16M40 12v16' stroke='#9a6634' stroke-width='2.5'/><rect x='14' y='32' width='36' height='9' rx='3' fill='#d99b5e' ${O}/><path d='M18 41v17M46 41v17' ${O}/>`),
-  // seen from the front, as the books draw every chair: a rounded back, two arms, a cushion and a broad base
+  // the wooden chair of the books: two posts with a rail between them (you see the floor through the back), arms, a seat
+  chair: svg(`<path d='M12 27h40q4 9 4 19 0 13-12 13H20Q8 59 8 46q0-10 4-19z' fill='#9a6634' ${O}/><g stroke='#3b2f29' stroke-width='2' stroke-linejoin='round'><rect x='20' y='7' width='24' height='8' fill='#c48a52'/><path d='M12 5q4-2 9 0v23h-9zM43 5q5-2 9 0v23h-9zM12 45h7l-1 10h-4zM45 45h7l-2 10h-4z' fill='#c48a52'/><rect x='19' y='46' width='26' height='5' fill='#c48a52'/><rect x='19' y='27' width='26' height='20' rx='3' fill='#d99b5e'/><rect x='10.5' y='25' width='8.5' height='22' rx='3.5' fill='#d99b5e'/><rect x='45' y='25' width='8.5' height='22' rx='3.5' fill='#d99b5e'/></g>`),
+  // seen from the front: a rounded, closed back, two arms, a cushion and a broad base
   armchair: svg(`<path d='M9 40h46v9q0 10-10 10H19q-10 0-10-10z' fill='#a86c5a' ${O}/><path d='M17 40V17Q17 5 32 5T47 17V40z' fill='#c98f7c' ${O}/><path d='M19 17Q21 10 32 10T45 17' fill='none' stroke='#a86c5a' stroke-width='2' stroke-linecap='round'/><rect x='8' y='27' width='11' height='24' rx='5' fill='#b77a67' ${O}/><rect x='45' y='27' width='11' height='24' rx='5' fill='#b77a67' ${O}/><rect x='19' y='31' width='26' height='18' rx='3' fill='#dba796' ${O}/>`),
   stool: svg(`<ellipse cx='32' cy='22' rx='18' ry='7' fill='#d99b5e' ${O}/><path d='M20 26l-4 30M44 26l4 30M32 28v28M18 44h28' ${O}/>`),
   bench: svg(`<rect x='4' y='14' width='56' height='10' rx='3' fill='#c48a52' ${O}/><rect x='4' y='30' width='56' height='10' rx='3' fill='#d99b5e' ${O}/><path d='M10 40v16M54 40v16M10 24v6M54 24v6' ${O}/>`),

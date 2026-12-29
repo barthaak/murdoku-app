@@ -1,8 +1,8 @@
 // Puzzle editor: correct a scanned puzzle (areas, terrain, objects, suspects, rules) and verify it has one solution.
 import { normalizePuzzle, compactPuzzle, carpetsToTerrain } from './model.js';
-import { buildBoard, esc, seatIcons, pieceHtml, markSquares } from './board.js';
+import { buildBoard, esc, seatIcons, pieceHtml, markSquares, doorSide } from './board.js';
 import { checkAsync, cancelCheck } from './analysis.js';
-import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor, spansSquares } from './art.js';
+import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor, spansSquares, isWindow, isDoorway } from './art.js';
 import { t, getLang } from './i18n.js';
 import { h, toast, downloadText, avatarHtml, ic } from './ui.js';
 import { loadScanImages } from './storage.js';
@@ -15,7 +15,7 @@ const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, initialMessage, chapters = [], pickChapters }) {
   let cp = carpetsToTerrain(JSON.parse(JSON.stringify(raw))); // compact puzzle being edited (rugs as ground)
   let p = normalizePuzzle(cp);
-  let brush = { mode: 'region', value: p.regions[0]?.id || 'A', objType: cp.objects?.[0]?.type || 'table', objOcc: false };
+  let brush = { mode: 'region', value: p.regions[0]?.id || 'A', objType: cp.objects?.[0]?.type || 'table', objOcc: false, wallType: 'window' };
   let tab = 'grid';
   let showSolution = false;
   let lastAnalysis = null;
@@ -211,6 +211,13 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
         return;
       }
     }
+    if (brush.mode === 'wall') {
+      if (tapWall(rc, spotIn(e, rc))) painting.edits++;
+      painting.once = true; // (a tap, not a stroke)
+      return;
+    }
+    // erasing at a window or door takes that away, and leaves what stands in the squares
+    if (brush.mode === 'erase' && eraseWall(rc, spotIn(e, rc))) { painting.edits++; painting.once = true; return; }
     if (brush.mode === 'mark') {
       // the first square decides: on (it didn't have this kind yet) or off for the whole stroke
       const [r, c] = rc;
@@ -218,7 +225,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     }
     paint(rc);
   });
-  boardEl.addEventListener('pointermove', (e) => { if (painting) { const rc = cellFrom(e); if (rc) paint(rc); } });
+  boardEl.addEventListener('pointermove', (e) => { if (painting && !painting.once) { const rc = cellFrom(e); if (rc) paint(rc); } });
   const stop = () => {
     if (!painting) return;
     const edited = painting.edits > 0;
@@ -233,7 +240,70 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     frame = requestAnimationFrame(() => { frame = 0; p = normalizePuzzle(cp); drawBoard(); });
   }
   const isMark = (o) => o.type === 'mark';
-  const objectAt = (r, c, marks = true) => (cp.objects || []).find((o) => (marks || !isMark(o)) && (o.cells || []).some(([rr, cc]) => rr === r && cc === c));
+  // ---------- windows and doors: in a wall, not in a square ----------
+  const inWall = (o) => (o.between || o.corner) && (o.cells || []).length <= 2 && (isWindow(o.type, o.icon) || isDoorway(o.type, o.icon));
+  // a wall is named by the grid line it is on: "v2,3" = left of row 2, column 3; "h2,3" = above it
+  const lineOf = (r, c, side) => (side === 't' ? `h${r},${c}` : side === 'b' ? `h${r + 1},${c}` : side === 'l' ? `v${r},${c}` : `v${r},${c + 1}`);
+  function wallOf(o) {
+    const [a, b] = o.cells || [];
+    if (!a) return null;
+    if (b) return a[0] === b[0] ? `v${a[0]},${Math.max(a[1], b[1])}` : `h${Math.max(a[0], b[0])},${a[1]}`;
+    // (a door that is listed as a thing in one square is drawn in the wall of that square too)
+    const side = inWall(o) && 'tblr'.includes(o.side || '-') ? o.side : isDoorway(o.type, o.icon) || inWall(o) ? doorSide(p, ...a) : null;
+    return side && lineOf(...a, side);
+  }
+  const wallThing = (line) => (cp.objects || []).find((o) => !isMark(o) && wallOf(o) === line);
+  const areaAt = (r, c) => { const x = cp.regionMap[r]?.[c]; return x && x !== '.' ? x : null; };
+  // the four sides of a square, the one nearest to the finger first: { side, line, next (the square behind it), wall }
+  function sidesOf([r, c], [x, y]) {
+    return [['l', x, 0, -1], ['r', 1 - x, 0, 1], ['t', y, -1, 0], ['b', 1 - y, 1, 0]].sort((a, b) => a[1] - b[1])
+      .map(([side, far, dr, dc]) => ({ side, far, line: lineOf(r, c, side), next: areaAt(r + dr, c + dc) ? [r + dr, c + dc] : null, wall: areaAt(r + dr, c + dc) !== areaAt(r, c) }));
+  }
+  // where in its square the finger is (0..1 from the left and from the top)
+  const spotIn = (e, [r, c]) => {
+    const b = boardEl.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`).getBoundingClientRect();
+    return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+  };
+  // put the chosen kind in the wall nearest to the finger; the same kind there already: take it away
+  function tapWall(rc, spot) {
+    if (!areaAt(...rc)) return false;
+    const at = sidesOf(rc, spot).find((q) => q.wall || wallThing(q.line));
+    if (!at) { toast(t('noWall')); return false; }
+    const old = wallThing(at.line);
+    if (old) cp.objects = cp.objects.filter((o) => o !== old);
+    const same = old && (brush.wallType === 'window' ? isWindow(old.type, old.icon) : isDoorway(old.type, old.icon));
+    if (!same) {
+      const cells = at.next ? [rc, at.next].sort((a, b) => a[0] - b[0] || a[1] - b[1]) : [rc];
+      (cp.objects ||= []).push({ type: brush.wallType, between: true, cells, occupiable: true, ...(at.next ? {} : { side: at.side }) });
+    }
+    redraw();
+    return true;
+  }
+  function eraseWall(rc, spot) {
+    const near = sidesOf(rc, spot).filter((q) => wallThing(q.line));
+    const full = (cp.objects || []).some((o) => !inWall(o) && o.cells.some(([r, c]) => r === rc[0] && c === rc[1]));
+    if (!near.length || (full && near[0].far > 0.25)) return false;
+    const old = wallThing(near[0].line);
+    cp.objects = cp.objects.filter((o) => o !== old);
+    redraw();
+    return true;
+  }
+  // squares that are gone (left out, or cut off by a smaller grid): a window or door stays in the wall of the square
+  // that is left; what lies on a crossing goes when one of its squares goes
+  function dropSquares(gone) {
+    const out = [];
+    for (const o of cp.objects || []) {
+      const cells = (o.cells || []).filter(([r, c]) => !gone(r, c));
+      if (!cells.length) continue;
+      if (cells.length === o.cells.length || !(o.between || o.corner)) { out.push(Object.assign(o, { cells })); continue; }
+      if (!inWall(o)) continue;
+      const [[r, c]] = cells;
+      const [r2, c2] = o.cells.find((x) => gone(...x));
+      out.push(Object.assign(o, { cells, side: r2 < r ? 't' : r2 > r ? 'b' : c2 < c ? 'l' : 'r' }));
+    }
+    cp.objects = out;
+  }
+  const objectAt = (r, c, marks = true) => (cp.objects || []).find((o) => (marks || !isMark(o)) && !inWall(o) && (o.cells || []).some(([rr, cc]) => rr === r && cc === c));
   const markAt = (r, c, label) => (cp.objects || []).some((o) => isMark(o) && o.label === label && o.cells.some(([rr, cc]) => rr === r && cc === c));
   // the kinds of special squares: those of the puzzle's chapters, and those already in the puzzle
   function markKinds() {
@@ -255,7 +325,11 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
 
   const setChar = (arr, r, c, ch) => { const s = arr[r]; arr[r] = s.slice(0, c) + ch + s.slice(c + 1); };
   function removeObjectAt(r, c, marks = true) {
-    for (const o of cp.objects || []) if (marks || !isMark(o)) o.cells = (o.cells || []).filter(([rr, cc]) => rr !== r || cc !== c);
+    // (what is in a wall or on a crossing leaves its squares free: a new object there leaves it alone, erasing takes it
+    // away whole)
+    const on = (o) => o.cells?.some(([rr, cc]) => rr === r && cc === c);
+    if (marks) cp.objects = (cp.objects || []).filter((o) => inWall(o) || !(o.between || o.corner) || !on(o));
+    for (const o of cp.objects || []) if ((marks || !isMark(o)) && !(o.between || o.corner)) o.cells = (o.cells || []).filter(([rr, cc]) => rr !== r || cc !== c);
     cp.objects = (cp.objects || []).filter((o) => o.cells.length);
   }
   function paint([r, c]) {
@@ -269,7 +343,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     if (brush.mode === 'region') {
       if (!(brush.value in painting.terr)) painting.terr[brush.value] = areaTerrain(brush.value, r, c);
       setChar(cp.regionMap, r, c, brush.value);
-      if (brush.value === '.') { if (cp.terrainMap?.[r]) setChar(cp.terrainMap, r, c, '.'); removeObjectAt(r, c); } // no square: nothing on it
+      if (brush.value === '.') { if (cp.terrainMap?.[r]) setChar(cp.terrainMap, r, c, '.'); dropSquares((rr, cc) => rr === r && cc === c); } // no square: nothing on it
       else if (painting.terr[brush.value] && cp.terrainMap?.[r]) setChar(cp.terrainMap, r, c, painting.terr[brush.value]);
     }
     else if (brush.mode === 'terrain') {
@@ -364,7 +438,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     renderTab();
   }
   function renderBrushbar() {
-    const modes = [['region', '▦', t('brushRegion')], ['terrain', '🎨', t('terrain')], ['object', '📦', t('object')], ['mark', '◰', t('brushMark')], ['erase', '⌫', t('brushErase')], ['label', '🏷', t('brushLabel')]];
+    const modes = [['region', '▦', t('brushRegion')], ['terrain', '🎨', t('terrain')], ['object', '📦', t('object')], ['wall', '🪟', t('brushWall')], ['mark', '◰', t('brushMark')], ['erase', '⌫', t('brushErase')], ['label', '🏷', t('brushLabel')]];
     const terrains = usedTerrains();
     if (brush.mode === 'terrain' && p.terrainKey[brush.value] && !terrains.includes(brush.value)) terrains.push(brush.value); // picked, not painted yet
     let opts = '';
@@ -393,7 +467,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
           <input class="newterr" placeholder="${t('terrainOwnName')}" size="14"></details>`;
     } else if (brush.mode === 'object') {
       if (selObj && !(cp.objects || []).includes(selObj)) selObj = null;
-      const used = [...new Set((cp.objects || []).map((o) => o.type))];
+      const used = [...new Set((cp.objects || []).filter((o) => !isMark(o) && !inWall(o)).map((o) => o.type))];
       const types = [...new Set([...used, brush.objType])];
       const icon = (ty) => `<span class="oic">${objectIcon(ty, null, true)}</span>`;
       opts = `<div class="osel ${selObj ? 'on' : ''}">${selObj
@@ -406,6 +480,9 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
           <button class="occ1 ${brush.objOcc ? 'on' : ''}">🧍 ${t('occYes')}</button><button class="occ0 ${brush.objOcc ? '' : 'on'}">⛔ ${t('occNo')}</button>
         </div>`;
     }
+    if (brush.mode === 'wall') {
+      opts = `<div class="chips">${['window', 'door'].map((ty) => `<button class="chip ochip wchip ${brush.wallType === ty ? 'on' : ''}" data-ty="${ty}"><span class="oic">${objectIcon(ty, null, true)}</span>${esc(objName(ty))}</button>`).join('')}</div>`;
+    }
     if (brush.mode === 'mark') {
       const kinds = markKinds();
       if (brush.markLabel && !kinds.some((m) => m.label === brush.markLabel)) kinds.push({ label: brush.markLabel, color: '#ffffff', icon: 'star' }); // just typed in
@@ -413,7 +490,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       opts = `<div class="chips">${kinds.map((m) => `<button class="chip mchip ${brush.markLabel === m.label ? 'on' : ''}" data-l="${esc(m.label)}"><span class="mswatch" style="--mc:${esc(m.color || '#fff')}">${objectIcon(m.icon || 'star', null, true)}</span>${esc(m.label)}</button>`).join('')}
         <input class="newmark" placeholder="+ ${t('newMark')}" size="10"></div>`;
     }
-    const help = { region: 'helpRegion', terrain: 'helpTerrain', object: 'helpObject', mark: 'helpMark', erase: 'helpErase', label: 'helpLabel' }[brush.mode];
+    const help = { region: 'helpRegion', terrain: 'helpTerrain', object: 'helpObject', wall: 'helpWall', mark: 'helpMark', erase: 'helpErase', label: 'helpLabel' }[brush.mode];
     brushbar.innerHTML = `<div class="modes">${modes.map(([m, ic, label]) => `<button class="mode ${brush.mode === m ? 'on' : ''}" data-m="${m}"><span>${ic}</span>${label}</button>`).join('')}</div>
       ${opts}<small class="muted">${t(help)}</small>`;
     brushbar.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
@@ -444,8 +521,14 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     // object type / occupiable: apply to the selected object, and are used for new objects
     const objEdit = (fn) => { fn(); if (selObj) { changed(); renderTab(); } else { renderBrushbar(); redraw(); } };
     const setType = (ty) => objEdit(() => { brush.objType = ty; if (selObj) selObj.type = ty; });
-    brushbar.querySelectorAll('.ochip').forEach((b) => b.addEventListener('click', () => setType(b.dataset.ty)));
-    brushbar.querySelector('.omore')?.addEventListener('change', (e) => { if (e.target.value) setType(e.target.value); });
+    brushbar.querySelectorAll('.wchip').forEach((b) => b.addEventListener('click', () => setBrush({ mode: 'wall', wallType: b.dataset.ty })));
+    brushbar.querySelectorAll('.ochip:not(.wchip)').forEach((b) => b.addEventListener('click', () => setType(b.dataset.ty)));
+    brushbar.querySelector('.omore')?.addEventListener('change', (e) => {
+      const ty = e.target.value;
+      // (a new window or door goes in a wall)
+      if (!selObj && (ty === 'window' || ty === 'door')) setBrush({ mode: 'wall', wallType: ty });
+      else if (ty) setType(ty);
+    });
     brushbar.querySelector('.occ1')?.addEventListener('click', () => objEdit(() => { brush.objOcc = true; if (selObj) selObj.occupiable = true; }));
     brushbar.querySelector('.occ0')?.addEventListener('click', () => objEdit(() => { brush.objOcc = false; if (selObj) selObj.occupiable = false; }));
     brushbar.querySelector('.odel')?.addEventListener('click', () => { cp.objects = cp.objects.filter((o) => o !== selObj); selObj = null; changed(); renderTab(); });
@@ -482,7 +565,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       <button class="btn small addreg">${t('addRegion')}</button>
       <h4>${t('objects')}</h4>
       <div class="list objs">${(cp.objects || []).map((o, i) => `<div class="orow ${o === selObj ? 'on' : ''}" data-i="${i}"><button class="oname">${esc(o.label || objName(o.type))}</button><small>${o.cells.map((x) => `(${x[0] + 1},${x[1] + 1})`).join(' ')}</small>
-        <label class="chk"><input type="checkbox" class="occ" ${o.occupiable !== false ? 'checked' : ''}>${t('occupiable')}</label></div>`).join('')}</div>`;
+        ${inWall(o) ? '' : `<label class="chk"><input type="checkbox" class="occ" ${o.occupiable !== false ? 'checked' : ''}>${t('occupiable')}</label>`}</div>`).join('')}</div>`;
     body.querySelector('.size').addEventListener('change', (e) => resize(+e.target.value));
     body.querySelectorAll('.rrow').forEach((row) => {
       const id = row.dataset.id;
@@ -499,7 +582,9 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     });
     body.querySelector('.addreg').addEventListener('click', addRegion);
     body.querySelectorAll('.orow .oname').forEach((b) => b.addEventListener('click', () => {
-      selObj = cp.objects[+b.closest('.orow').dataset.i];
+      const o = cp.objects[+b.closest('.orow').dataset.i];
+      selObj = inWall(o) ? null : o;
+      if (!selObj) { setBrush({ mode: 'wall', wallType: isWindow(o.type, o.icon) ? 'window' : 'door' }); redraw(); return; }
       brush = { ...brush, mode: 'object', objType: selObj.type, objOcc: selObj.occupiable !== false };
       renderTab(); redraw();
       boardEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -523,7 +608,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
     cp.regionMap = fit(cp.regionMap || [], cp.regions[0]?.id || 'A');
     cp.terrainMap = fit(cp.terrainMap || [], 'f');
     cp.rows = cp.cols = nSize;
-    cp.objects = (cp.objects || []).map((o) => ({ ...o, cells: o.cells.filter(([r, c]) => r < nSize && c < nSize) })).filter((o) => o.cells.length);
+    dropSquares((r, c) => r >= nSize || c >= nSize);
     changed(); renderTab();
   }
 

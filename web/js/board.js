@@ -543,7 +543,7 @@ function watchLabelCover(el, labels, cellEls, p) {
 
 // The side of a door's square where it meets another area (a wall between rooms), else the outer edge; null when
 // the square has no wall at all (then the door is drawn as an ordinary object).
-function doorSide(p, r, c) {
+export function doorSide(p, r, c) {
   const me = p.cells[r][c].r;
   const sides = [['t', -1, 0], ['r', 0, 1], ['b', 1, 0], ['l', 0, -1]];
   let edge = null;

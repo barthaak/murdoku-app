@@ -757,10 +757,10 @@ body.dark .pcard-check { border-color: #ddd; }
   .game .g-chap { align-self: flex-start; }
   .game .timer { flex: none; }
 }
-/* phones: the editor's six brush modes in two rows of three, so every name fits; heading above its buttons */
+/* the editor's seven brush modes in rows, each as wide as its name; heading above its buttons */
 @media (max-width: 480px) {
-  .e-brushbar .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; }
-  .e-brushbar .mode { flex-direction: row; justify-content: center; gap: .3em; font-size: .74em; padding: .4em .2em; }
+  .e-brushbar .modes { flex-wrap: wrap; gap: .3rem; }
+  .e-brushbar .mode { flex: 1 1 auto; flex-direction: row; justify-content: center; gap: .3em; font-size: .74em; padding: .4em .45em; }
   .e-brushbar .mode span { font-size: 1.15em; }
   .h-sechead .h-sec { flex: 1 1 100%; }
 }
@@ -810,8 +810,8 @@ body.dark .folder .f-busy { color: #f0c27a; }
 .e-main.side .board-wrap { grid-column: 1; grid-row: 2 / 4; }
 .e-main.side .e-brushbar { grid-column: 2; grid-row: 2; width: auto; }
 .e-main.side > .chk { grid-column: 2; grid-row: 3; }
-.e-main.side .e-brushbar .modes { display: grid; grid-template-columns: repeat(3, 1fr); }
-.e-main.side .e-brushbar .mode { flex-direction: row; justify-content: center; gap: .3em; }
+.e-main.side .e-brushbar .modes { flex-wrap: wrap; }
+.e-main.side .e-brushbar .mode { flex: 1 1 auto; flex-direction: row; justify-content: center; gap: .3em; }
 
 /* settings opened from a scan without a key: point at the key field */
 .settings-form .focus-key { outline: 2px solid var(--accent, #b38a2e); outline-offset: 4px; border-radius: 6px; }
@@ -833,7 +833,7 @@ body.dark .folder .f-busy { color: #f0c27a; }
 .tcell .tsw { width: 1.8em; height: 1.8em; }
 .tcat .newterr { width: 100%; }
 body.dark .tedit { background: #ffffff14; }
-.e-main.side .e-brushbar .mode { font-size: .7em; gap: .2em; padding-left: .1em; padding-right: .1em; overflow: hidden; text-overflow: ellipsis; }
+.e-main.side .e-brushbar .mode { font-size: .7em; gap: .2em; padding-left: .5em; padding-right: .5em; }
 .tchip .twhere { font-weight: 400; opacity: .7; margin-left: .35em; }
 
 /* sync button on the home screen: turns while syncing, red after a failure */

@@ -1655,9 +1655,16 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // A square an earlier hint ruled out, that the player still notes or puts the person on, is evidently not known
   // (forgotten, or the hint not read): it is explained again from scratch, never with "an earlier hint showed that".
   notes.forEach((set, j) => { for (const x of set) excluded[j]?.delete(x); });
+  // The notes of somebody that hold their right square are the player's own list for them: what is left out of it they
+  // crossed off themself, so no story goes over those squares again ("suppose Albert stands there", where he isn't
+  // noted). Not with a single note: then the list itself would be the whole reason to place that person.
+  notes.forEach((set, j) => {
+    if (placed[j] || set.size < 2 || !set.has(sol[j][0] * C0 + sol[j][1])) return;
+    for (let x = 0; x < p.rows * C0; x++) if (!set.has(x)) excluded[j].add(x);
+  });
   if (marks.wrongPlaced) excluded[marks.wrongPlaced.i]?.delete(marks.wrongPlaced.cell[0] * C0 + marks.wrongPlaced.cell[1]);
-  // The player's marks are never used as evidence (that would explain a step with the step itself): the reasoning
-  // starts from the verified placements only. Marks decide what the hint is about, not why.
+  // The reasoning starts from the verified placements and the squares ruled out so far (above). A square the player
+  // still notes always needs a reason of its own.
   const startFrom = (M) => propagate(p, placed, null, M).cand;
   let M = Object.fromEntries(Object.entries(K).filter(([, v]) => v.length === 1).map(([k, v]) => [k, v[0]]));
   // Possibilities of a hidden fact that break down at a glance (e.g. a clue saying "not the bandit", or a clue that

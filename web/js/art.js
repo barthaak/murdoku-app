@@ -207,7 +207,7 @@ const ICONS = {
   bin: svg(`<path d='M12 18h40l-5 40H17z' fill='#c98a4a' ${O}/><path d='M22 22l2 34M32 22v34M42 22l-2 34' stroke='#8d5a2e' stroke-width='2.5'/><ellipse cx='32' cy='17' rx='21' ry='7' fill='#5b4a3a' ${O}/><g fill='#a9bd62' ${O}><circle cx='24' cy='15' r='5'/><circle cx='37' cy='14' r='6'/></g>`),
   tree: svg(`<path d='M29 40h6l2 18h-10z' fill='#9b6b3f' ${O}/><circle cx='32' cy='26' r='18' fill='#6aa84f' ${O}/><circle cx='25' cy='21' r='5' fill='#8cc56d'/><circle cx='38' cy='30' r='3.5' fill='#8cc56d'/>`),
   pine: svg(`<path d='M29 48h6v10h-6z' fill='#9b6b3f' ${O}/><path d='M32 4L14 30h8L10 48h44L42 30h8z' fill='#4f8d4a' ${O}/>`),
-  palm: svg(`<path d='M33 60c-3 0-5-1-5-3l2-24h5l3 24c0 2-2 3-5 3z' fill='#a8763f' ${O}/><g fill='#5c9b3a' ${O}><path d='M32 26C24 14 10 14 4 22c10-4 18-2 28 4z'/><path d='M32 26c8-12 22-12 28-4-10-4-18-2-28 4z'/><path d='M32 26C30 12 20 4 10 6c10 4 16 10 22 20z'/><path d='M32 26c2-14 12-22 22-20-10 4-16 10-22 20z'/></g><circle cx='29' cy='28' r='3' fill='#6b4a2a'/><circle cx='35' cy='28' r='3' fill='#6b4a2a'/>`),
+  palm: svg(`<path d='M27 60c2-10 2-20 2-32h6c0 12 1 22 4 32z' fill='#a8763f' ${O}/><path d='M29 38h7M28 45h9M28 52h10' stroke='#7f562b' stroke-width='2'/><g fill='#5c9b3a' ${O} stroke-width='2.4'><path d='M32 22C24 8 12 8 5 17c4 0 5 1 7 4 3-1 5 0 7 2 4-2 9-2 13-1z'/><path d='M32 22c8-14 20-14 27-5-4 0-5 1-7 4-3-1-5 0-7 2-4-2-9-2-13-1z'/><path d='M32 22C19 18 7 24 5 40c4-3 7-3 9-2 1-3 3-5 6-5 3-4 7-8 12-11z'/><path d='M32 22c13-4 25 2 27 18-4-3-7-3-9-2-1-3-3-5-6-5-3-4-7-8-12-11z'/><path d='M32 24c-7-6-9-14-3-21 2 2 3 2 5 0 7 7 5 15-2 21z' fill='#7dba57'/></g>`),
   shrub: svg(`<g fill='#7aa65a' ${O}><circle cx='21' cy='38' r='13'/><circle cx='43' cy='38' r='13'/><circle cx='32' cy='26' r='14'/></g><g fill='#a3c97f'><circle cx='27' cy='22' r='4'/><circle cx='42' cy='33' r='3'/><circle cx='19' cy='36' r='3'/></g><path d='M10 50h44' ${O}/>`),
   plant: svg(`<path d='M19 41h26l-3 13q-1 4-5 4H27q-4 0-5-4z' fill='#c46a3a' ${O}/><path d='M18 38h28v6H18z' fill='#c46a3a' ${O}/><g fill='#5c9b3a' ${O} stroke-width='2'><path d='M30 40Q16 36 8 24Q22 24 32 38z'/><path d='M34 40Q48 36 56 24Q42 24 32 38z'/><path d='M30 40Q12 42 7 36Q18 31 32 38z'/><path d='M34 40Q52 42 57 36Q46 31 32 38z'/><path d='M31 40Q18 26 17 11Q29 20 33 38z'/><path d='M33 40Q46 26 47 11Q35 20 31 38z'/><path d='M32 41Q25 22 32 5Q39 22 32 41z'/></g>`),
   flower: svg(`<path d='M32 34v24' ${O}/><path d='M32 48c-6-6-12-4-14-2 6 2 10 3 14 2z' fill='#6aa84f' ${O}/><g fill='#f28fb1' ${O}><circle cx='32' cy='16' r='7'/><circle cx='42' cy='24' r='7'/><circle cx='38' cy='36' r='7'/><circle cx='26' cy='36' r='7'/><circle cx='22' cy='24' r='7'/></g><circle cx='32' cy='27' r='6' fill='#f6d04d' ${O}/>`),
@@ -434,7 +434,24 @@ const TINTS = {
   register: { '#b89a5a': [1, 0], '#d9c58e': [1, 0.2] },
   tv: { '#3b3f45': [1, 0], '#5a616b': [1, 0.12] },
   plant: { '#5c9b3a': [1, 0], '#c46a3a': [2, 0] },
+  palm: { '#5c9b3a': [1, 0], '#7dba57': [1, 0.2], '#a8763f': [2, 0], '#7f562b': [2, -0.25] },
+  shark: { '#5d6670': [1, 0] },
+  cannon: { '#4a4f55': [1, 0], '#a8763f': [2, 0] },
+  papyrus: { '#5c9b3a': [1, -0.25], '#9cc56d': [1, 0] },
+  crocodile: { '#6f9a4a': [1, 0], '#4f7a32': [1, -0.25] },
 };
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const lightness = (h) => { const [r, g, b] = rgbOf(h); return r * 0.3 + g * 0.59 + b * 0.11; };
+function sameHue(h1, h2) {
+  const [a, b] = [h1, h2].map((h) => { const l = lightness(h); return rgbOf(h).map((v) => (v - l) / (l + 40)); });
+  const [la, lb] = [Math.hypot(...a), Math.hypot(...b)];
+  if (la < 0.09 || lb < 0.09) return Math.abs(la - lb) < 0.09; // greys go with greys
+  return a.reduce((t, v, i) => t + v * b[i], 0) / (la * lb) > 0.85;
+}
+function shadeBetween(from, to) { // how much lighter (+) or darker (-) `to` is, as shade() takes it
+  const [f, t] = [lightness(from), lightness(to)];
+  return t < f ? t / f - 1 : (t - f) / Math.max(1, 255 - f);
+}
 const tinted = new Map();
 function tint(markup, key, color, color2) {
   const c = isColor(color) ? color : null;
@@ -444,8 +461,10 @@ function tint(markup, key, color, color2) {
   if (tinted.has(id)) return tinted.get(id);
   let map = TINTS[key];
   if (!map) {
-    const first = /fill='(#[0-9a-f]{6})'/i.exec(markup);
-    map = first ? { [first[1]]: [1, 0] } : {};
+    // no list of its own: the first fill is the main colour, and what has the same hue (planks, manes, highlights) follows
+    const first = /fill='(#[0-9a-f]{6})'/i.exec(markup.replace(/fill='#3b2f29'/gi, ''))?.[1];
+    map = {};
+    for (const h of first ? markup.match(/#[0-9a-f]{6}/gi) : []) if (h.toLowerCase() !== '#3b2f29' && sameHue(h, first)) map[h] = [1, shadeBetween(first, h)];
   }
   const out = markup.replace(/#[0-9a-f]{6}/gi, (h) => {
     const m = map[h.toLowerCase()] || map[h];

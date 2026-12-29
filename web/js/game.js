@@ -749,7 +749,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const headEl = hintEl.querySelector('.g-hint-head');
     const head = !grip && (e.target.closest('.g-hint-head') || (e.target === hintEl && headEl && e.clientY <= headEl.getBoundingClientRect().bottom));
     if (!grip && !head) return;
-    const onButton = !!(head && e.target.closest('button, .dots i.seen'));
+    const onButton = !!(head && e.target.closest('button'));
     if (!onButton) e.preventDefault();
     const r = hintEl.getBoundingClientRect();
     const x0 = e.clientX, y0 = e.clientY;
@@ -986,12 +986,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (level === 1) {
         lookAt();
         const who1 = names([...new Set(h.parts.map((x) => x.i).filter((x) => x != null))]);
-        body = `<p>${h.tidy ? t('hTidy1', who1) : h.cell ? t(h.parts.every((x) => x.kind === 'exclude' && x.i === h.i) ? 'hChain1Own' : 'hChain1', who, steps.length) : t('hChain1Out', steps.length)}</p>`;
+        body = `<p>${h.tidy ? t('hTidy1', who1) : h.cell ? t(h.parts.every((x) => x.kind === 'exclude' && x.i === h.i) ? 'hChain1Own' : 'hChain1', who) : t('hChain1Out', steps.length)}</p>`;
         if (h.tidy) for (const x of h.parts) cardsEl.querySelector(`.card[data-i="${x.i}"]`)?.classList.add('hinted');
       } else {
         const pg = steps[level - 2];
         if (pg.i != null) { const c = cardsEl.querySelector(`.card[data-i="${pg.i}"]`); if (c) { c.classList.add('hinted'); showCard(c); } }
-        body = `${steps.length > 1 ? `<p class="muted">${t('hWalkAt', level - 1, steps.length)}</p>` : ''}${pg.html}`;
+        body = pg.html;
         mark(pg.stay);
         mark(pg.gone, 'gone');
         if (level === top) {
@@ -1006,7 +1006,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       const pg = pages[page];
       const last = page === pages.length - 1;
       const lead = page ? '' : h.kind === 'exclude' ? `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p>` : h.kind === 'trial' ? `<p>${t('hTryOne', who, h.options.length)}</p>` : h.kind === 'general' ? `<p>${onlyNeed(h.need)} ${onlyCould(h)}</p>` : '';
-      body = `<p class="muted">${t('hWalkAt', page + 1, pages.length)}${pg.crumbs.length ? ` ${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}` : ''}</p>${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : last && h.kind === 'general' ? onlyEnd(h) : ''}${!last && toAnswer ? `<p><button class="btn small hskip">${t('hShowAnswer')}</button></p>` : ''}`;
+      body = `${pg.crumbs.length ? `<p class="muted">${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}</p>` : ''}${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : last && h.kind === 'general' ? onlyEnd(h) : ''}${!last && toAnswer ? `<p><button class="btn small hskip">${t('hShowAnswer')}</button></p>` : ''}`;
       mark(pg.crumbs.map((x) => x.cell).filter(Boolean));
       if (h.kind === 'general' && last) { mark(generalStays(h)); mark(generalGone(h), 'gone'); } else mark(pg.cells, 'gone');
       if (last && h.kind === 'exclude') learnOut(h);
@@ -1146,14 +1146,13 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       }
     }
     // back / next / close in the head, which never scrolls away; only the text below scrolls
-    paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="dots">${top > 6 ? `${level}/${top}` : Array.from({ length: top }, (_, x) => `<i class="${x < level ? 'on' : ''}${x + 1 <= seen ? ' seen' : ''}" data-l="${x + 1}"></i>`).join('')}</span>
+    paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="hcount">${level}/${top}</span>
       <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div>
       <div class="g-hint-body">${quoteOnce(body)}</div>`);
     hintEl.querySelector('.hclose').addEventListener('click', closeHint);
     hintEl.querySelector('.hmore')?.addEventListener('click', () => hint(true));
     hintEl.querySelector('.hskip')?.addEventListener('click', () => goLevel(top));
     hintEl.querySelector('.hback')?.addEventListener('click', () => goLevel(level - 1));
-    hintEl.querySelectorAll('.dots i.seen').forEach((d) => d.addEventListener('click', () => goLevel(+d.dataset.l)));
     // swipe right: the step before; swipe left: the next step already seen
     let x0 = null;
     hintEl.onpointerdown = (e) => { x0 = e.target.closest('.g-hint-head, .hgrip') ? null : e.clientX; };

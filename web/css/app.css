@@ -584,7 +584,7 @@ body.dark .tut-icon { background: var(--card); border-color: var(--line); }
 .g-hint .hgrip { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none;
   background: linear-gradient(135deg, transparent 0 52%, #c98a12aa 52% 58%, transparent 58% 68%, #c98a12aa 68% 74%, transparent 74% 84%, #c98a12aa 84% 90%, transparent 90%); border-bottom-right-radius: 10px; }
 .g-hint-body { touch-action: pan-y pinch-zoom; }
-.g-hint-body p { margin: .35em 0; }
+.g-hint-body p, .g-hint-body .halso { margin: .35em 0; }
 .g-hint-body ul { margin: .3em 0; padding-left: 1.2em; }
 .g-hint-body li { margin: .2em 0; }
 .g-hint-body ul.story ul { padding-left: 1.1em; font-size: .97em; }

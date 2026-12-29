@@ -1310,7 +1310,17 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     h.out = h.wrong.map((w) => w.cell);
   }
   if (!h || !hintBase) return h;
-  return (isSmall(h) && chainHint(h, hintBase)) || (h.kind === 'notes' && tidyHint(h, hintBase)) || h;
+  const res = (isSmall(h) && chainHint(h, hintBase)) || (h.kind === 'notes' && tidyHint(h, hintBase)) || h;
+  // (people the player has no notes for, whom the hint leaves out without a word; in a hint in steps said once)
+  if (hintBase.leftOut) {
+    const said = new Set();
+    for (const x of res.parts || [res]) {
+      const also = hintBase.leftOut(x).filter((q) => !q.cells.every((c) => said.has(`${q.i}/${c}`)));
+      for (const q of also) for (const c of q.cells) said.add(`${q.i}/${c}`);
+      if (also.length) x.also = also;
+    }
+  }
+  return res;
 }
 
 // "These notes can't be right any more": one or two for this person, one for that one, each for a plain reason. Told
@@ -1341,6 +1351,7 @@ const plainReasons = (h) => new Set(h.wrong.map(plainReason)).size;
 const CHAIN_FEW = 5; // (fewer squares than this is a small step)
 const CHAIN_READ = 26; // (how much there may be to read when it places somebody, see readLength)
 const PIVOT_READ = 40; // (the most there may be to read to place somebody when all that is left is one small step after the other)
+const ALSO_READ = 5; // (why somebody without notes can't be there either: that short, or only "an earlier hint showed that")
 const LONG_FACT = 9; // (one possibility of a hidden fact: a page at most)
 let hintBase = null; // what oneHint worked out about the board: the chain goes on from there
 const isSmall = (h) => (h.kind === 'exclude' ? (h.drop.length || h.out.length) < CHAIN_FEW
@@ -1648,6 +1659,7 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   splitMax = 8;
   for (const [j, r, c] of K['#out'] || []) if (excluded[j] && !placed[j]) excluded[j].add(r * C0 + c);
   const asked = K['#asked'] || []; // (people an earlier hint already said to note: not asked again)
+  const K0out = K['#out'] || [];
   K = Object.fromEntries(Object.entries(K).filter(([k]) => !k.startsWith('#')));
   const notes = (marks.notes || []).map((list) => new Set((list || []).map(([r, c]) => r * C0 + c)));
   const xs = new Set((marks.xs || []).map(([r, c]) => r * C0 + c));
@@ -1976,10 +1988,170 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     if (!generalsSeen.has(key)) generalsSeen.set(key, findGenerals(toNote, low));
     return generalsSeen.get(key);
   };
+  // "Suppose Albert is somewhere on these squares of the saloon": what follows, told as briefly as can be. `ev`: the
+  // squares everybody has left. Gives { tr, read } or null when it says nothing.
+  const areaOf = (x) => cellAt(p, ...rc(x)).r;
+  const areaStory = (i, { area, cells, outside }, cap, ev) => {
+    roundCap = cap;
+    const tr = tryCase(p, placed, ev, M, { i, xs: cells, area, outside, part: cap < Infinity }, 0);
+    roundCap = Infinity;
+    if (tr.cost >= 1000 || (!tr.dead && !tr.steps)) return null;
+    // (outside an area: only worth telling when nothing is left there, so they have to be in it)
+    if (outside && !tr.dead) return null;
+    // (what a clue asks of this person says it all: squares that fail it for another reason as well need no other)
+    const must = tr.steps?.find((s) => s.tech === 'needed');
+    if (must) {
+      const k = needsOf(p, M, rulesFor(p, M))[must.owner].find((q) => q.ci === must.ci && (q.k.role || null) === must.role && !!q.k._company === must.company)?.k;
+      const sub = { ...M, '@self': must.owner };
+      const works = (cell) => [...ev[must.owner]].some((y) => {
+        const b = rc(y);
+        if (b[0] === cell[0] || b[1] === cell[1]) return false;
+        const pos = Array(p.suspects.length).fill(null);
+        pos[i] = cell;
+        pos[must.owner] = b;
+        return !k.test || evalConstraint(p, k.test, i, pos, sub);
+      });
+      if (k) tr.steps = tr.steps.filter((s) => s === must || s.cells.some(works));
+    }
+    // (nobody else fits in: one line for all of them. That goes for everybody who isn't there in any case, so whatever
+    // else keeps them out of that area need not be told)
+    const all = [...tr.chain, { steps: tr.dead?.steps || tr.steps || [] }, ...(tr.dead?.per || [])].flatMap((c) => c.steps.filter((s) => s.tech === 'full' && !s.over));
+    // (only when it is someone there who allows no more people, not the one who would join)
+    for (const f of all.filter((s) => !s.extra && (s.limRole || s.limJ === i || s.who.includes(s.limJ)))) {
+      const absent = (j) => j !== i && !f.who.includes(j) && !placed[j];
+      tr.chain = tr.chain.map((c) => (c.narrow && absent(c.j) && c.out.every(([r, k]) => cellAt(p, r, k).r === f.reg) ? { ...c, steps: [{ ...f, cells: c.out }] } : c));
+      for (const x of tr.dead?.per || []) if (absent(x.j) && x.cells.every(([r, k]) => cellAt(p, r, k).r === f.reg)) x.steps = [{ ...f, cells: x.cells }];
+      // (said once, it need not be said again between brackets)
+      const drop1 = (steps) => (steps || []).map((s) => (s.asides ? { ...s, asides: s.asides.filter((a) => !(absent(a.j) && cellAt(p, ...a.cell).r === f.reg)) } : s));
+      tr.chain = tr.chain.map((c) => ({ ...c, steps: drop1(c.steps) }));
+      if (tr.dead) tr.dead.steps = drop1(tr.dead.steps);
+      if (tr.steps) tr.steps = drop1(tr.steps);
+    }
+    // (full, and whoever is there can't be the one a clue asks for: that is the whole reason. "Gaia needs a bandit
+    // there, but apart from her only Viggo is, and he can't be that")
+    const j0 = tr.dead?.j;
+    if (j0 != null && tr.dead.had) for (const f of all.filter((s) => !s.extra && s.reg === area)) {
+      const there = [...new Set([...f.who, ...(outside ? [] : [i])])];
+      if (!there.includes(j0)) continue;
+      const fails = needsOf(p, M, rulesFor(p, M))[j0].find(({ k }) => {
+        const role = k.role ? (p.roles || []).find((r) => norm(r.id) === norm(k.role)) : null;
+        const open = role && isHiddenRole(role) && M['@' + norm(role.id)] === undefined;
+        const sub = { ...M, '@self': j0 };
+        const need = k.min != null ? k.min : k.n;
+        const from = [...ev[j0]].filter((y) => j0 !== i || cells.includes(y));
+        return need > 0 && p.suspects.every((s, j) => {
+          if (j === j0 || (open && roleSure['@' + norm(role.id)]?.no.has(j))) return true;
+          const spots = j === i ? cells : [...ev[j]].filter((z) => there.includes(j) || areaOf(z) !== area);
+          return !spots.some((z) => from.some((y) => {
+            const a = rc(y);
+            const b = rc(z);
+            if (a[0] === b[0] || a[1] === b[1]) return false;
+            const pos = Array(p.suspects.length).fill(null);
+            pos[j0] = a;
+            pos[j] = b;
+            return (!role || open || evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)) && (!k.test || evalConstraint(p, k.test, j, pos, sub));
+          }));
+        });
+      });
+      if (!fails) continue;
+      tr.chain = tr.chain.filter((c) => c.steps.some((s) => s.tech === 'full')).map((c) => ({ ...c, steps: c.steps.filter((s) => s.tech === 'full') }));
+      if (!tr.chain.length) tr.chain = [{ j: j0, narrow: true, out: [], left: [], steps: [f] }];
+      tr.dead = { ...tr.dead, steps: [], lacks: { owner: j0, ci: fails.ci ?? null, role: fails.k.role || null, who: there.filter((j) => j !== j0) } };
+      break;
+    }
+    const others = [...tr.chain, ...(tr.dead?.lacks ? [{ steps: [{ tech: 'support' }] }] : []), ...(tr.dead?.steps || tr.steps || []).map((s) => ({ steps: [s] }))];
+    const rest = others.filter((c) => c.steps.some((s) => s.tech !== 'full'));
+    const read = rest.reduce((s, c) => s + 1 + 0.5 * (c.steps.filter((q) => q.tech !== 'full').length - 1), 0)
+      + 2 * new Set(others.flatMap((c) => c.steps.filter((s) => s.tech === 'full').map((s) => `${s.reg}/${s.who}`))).size + (tr.dead?.per?.length || 0)
+      // (what is told between brackets has to be read too)
+      + others.reduce((s, c) => s + c.steps.reduce((q, x) => q + (x.tech === 'full' ? 0 : 0.5 * (x.asides?.length || 0)), 0), 0);
+    return { tr, read };
+  };
+  // Who a hint silently leaves out: "only Flora and Gaia can still be in rows 9 and 10" says nothing about Viggo, whom
+  // the player has no notes for. An earlier hint ruled him out there (or the reasoning did in silence), but on the
+  // board nothing shows it: so why he can't be there is told along with it, in short.
+  const own0 = (j) => unaryCells(p, j, M).map(([r, c]) => r * C + c).filter((x) => !blockedByPlaced(x) && (!xs.has(x) || solCells.has(x)));
+  const leftOut = (h) => {
+    const base = h.kind === 'general' ? evident : known;
+    const gone = todo.map((j) => ({ j, cells: notes[j]?.size ? [] : own0(j).filter((x) => !base[j].has(x)) })).filter((q) => q.cells.length);
+    if (!gone.length) return [];
+    // what the hint claims: which squares nobody else can be on
+    const claims = [];
+    const line = (axis, l) => (j, x) => rc(x)[axis] === l;
+    const least = (g) => { if (g.least?.how === 'lines') for (const l of g.least.lines) claims.push({ skip: [], fits: (j, x) => rc(x)[g.least.axis] === l && areaOf(x) !== g.reg }); };
+    const need = (n, skip) => {
+      if (n.kind === 'line') claims.push({ skip, at: [n.axis, n.line], fits: line(n.axis, n.line) });
+      else if (n.kind === 'demand') claims.push({ skip, fits: (j, x) => evalSelf(p, n.test, j, x, M, p.suspects.length) });
+      else if (n.kind === 'clue') {
+        const k = needsOf(p, M, rulesFor(p, M))[n.owner].find((q) => (q.ci ?? null) === n.ci && (q.k.role || null) === n.role)?.k;
+        if (!k?.test) return;
+        const role = k.role ? (p.roles || []).find((q) => norm(q.id) === norm(k.role)) : null;
+        const open = role && isHiddenRole(role) && M['@' + norm(role.id)] === undefined;
+        const sub = { ...M, '@self': n.owner };
+        claims.push({ skip: [...skip, n.owner], fits: (j, x) => !(open && roleSure['@' + norm(role.id)]?.no.has(j)) && [...evident[n.owner]].some((y) => {
+          const a = rc(y);
+          const b = rc(x);
+          if (a[0] === b[0] || a[1] === b[1]) return false;
+          const pos = Array(p.suspects.length).fill(null);
+          pos[n.owner] = a;
+          pos[j] = b;
+          return (!role || open || evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)) && evalConstraint(p, k.test, j, pos, sub);
+        }) });
+      }
+    };
+    if (h.kind === 'general') {
+      if (h.rule === 'lines' && h.hidden) for (const l of h.lines) claims.push({ skip: h.group, at: [h.axis, l], fits: line(h.axis, l) });
+      if (h.rule === 'lines' && !h.hidden) claims.push({ only: h.group, fits: (j, x) => !h.lines.includes(rc(x)[h.axis]) });
+      if (h.rule === 'blocks') claims.push({ only: [h.q], fits: () => true });
+      if (h.rule === 'only' || h.rule === 'spots') need(h.need, h.could || []);
+      if (h.rule === 'fills') { least(h); for (const g of h.groups || []) { least(g); if (g.kind === 'need') need(g.need, []); } }
+    }
+    // (and in the stories: "then nobody can be in row 9 any more", "row 9 needs Gaia")
+    const seen = new Set();
+    const look = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (Array.isArray(o)) { o.forEach(look); return; }
+      const at = o.tech === 'rowNeed' || o.tech === 'colNeed' ? [o.tech === 'colNeed' ? 1 : 0, o.line] : o.per && o.line ? [o.line.axis, o.line.line] : null;
+      if (at && !seen.has(at.join())) { seen.add(at.join()); claims.push({ skip: [], at, fits: line(...at) }); }
+      for (const [k, v] of Object.entries(o)) if (k !== 'parts') look(v);
+    };
+    look(h);
+    const before = (j, cells) => { // (what was ruled out before that: so the reason never leans on itself)
+      const list = K0out;
+      const at = list.findIndex(([a, r, c]) => a === j && cells.includes(r * C + c));
+      const off = p.suspects.map((s, q) => new Set(excluded[q]));
+      if (at >= 0) {
+        const early = new Set(list.slice(0, at).map(String));
+        for (const [a, r, c] of list.slice(at)) if (!notes[a]?.size && !early.has(String([a, r, c]))) off[a].delete(r * C + c);
+      }
+      return p.suspects.map((s, q) => (placed[q] ? evident[q] : new Set(notes[q]?.size ? evident[q] : own0(q).filter((x) => !off[q].has(x)))));
+    };
+    const res = [];
+    for (const { j, cells: all } of gone) {
+      const mine = claims.filter((q) => !q.skip?.includes(j) && (!q.only || q.only.includes(j)) && all.some((x) => q.fits(j, x)));
+      const cells = all.filter((x) => mine.some((q) => q.fits(j, x)));
+      if (!cells.length) continue;
+      // (about whole rows: then those are named, not the squares)
+      const lines = mine.every((q) => q.at && q.at[0] === mine[0].at[0]) ? { axis: mine[0].at[0], lines: [...new Set(mine.map((q) => q.at[1]))].sort((a, b) => a - b) } : null;
+      const area = cells.every((x) => areaOf(x) === areaOf(cells[0])) ? areaOf(cells[0]) : null;
+      const ev = before(j, cells);
+      const was = lostAsLines;
+      lostAsLines = true;
+      const said = areaStory(j, { area, cells, outside: false }, Infinity, ev.map((set, q) => (q === j ? new Set([...set, ...cells]) : set)));
+      lostAsLines = was;
+      const item = { i: j, reg: area, cells: cells.map(rc), out: cells.map((x) => [j, ...rc(x)]), lines };
+      const earlier = cells.every((x) => excluded[j].has(x));
+      // (a row that nobody else could use in the first place: that says nothing about why this person can't)
+      const empty = said?.tr.dead?.line && !said.tr.dead.per?.length;
+      if (said?.tr.dead && !empty && said.read <= (earlier ? ALSO_READ - 2 : ALSO_READ)) res.push({ ...item, story: said.tr, read: said.read });
+      else if (earlier) res.push({ ...item, earlier: true, read: 0.5 });
+    }
+    return res;
+  };
+  hintBase.leftOut = leftOut;
   const findGenerals = (toNote, low) => {
     const until = Date.now() + BUDGET * 0.5;
     const list = [];
-    const areaOf = (x) => cellAt(p, ...rc(x)).r;
     const sound = (out) => out.every(([j, r, c]) => r !== sol[j][0] || c !== sol[j][1]);
     const counts = (j, x) => canDrop(j, x);
     const add = (g, read, longest = 8) => {
@@ -2094,79 +2266,9 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         // clear nearly as much as the long proof that he can't be there at all)
         for (const cap of caps) {
         if (Date.now() > until) return;
-        roundCap = cap;
-        const tr = tryCase(p, placed, evident, M, { i, xs: cells, area, outside, part: cap < Infinity }, 0);
-        roundCap = Infinity;
-        if (tr.cost >= 1000 || (!tr.dead && !tr.steps)) { if (cap === Infinity) return; continue; }
-        // (outside an area: only worth telling when nothing is left there, so they have to be in it)
-        if (outside && !tr.dead) continue;
-        // (what a clue asks of this person says it all: squares that fail it for another reason as well need no other)
-        const must = tr.steps?.find((s) => s.tech === 'needed');
-        if (must) {
-          const k = needsOf(p, M, rulesFor(p, M))[must.owner].find((q) => q.ci === must.ci && (q.k.role || null) === must.role && !!q.k._company === must.company)?.k;
-          const sub = { ...M, '@self': must.owner };
-          const works = (cell) => [...evident[must.owner]].some((y) => {
-            const b = rc(y);
-            if (b[0] === cell[0] || b[1] === cell[1]) return false;
-            const pos = Array(p.suspects.length).fill(null);
-            pos[i] = cell;
-            pos[must.owner] = b;
-            return !k.test || evalConstraint(p, k.test, i, pos, sub);
-          });
-          if (k) tr.steps = tr.steps.filter((s) => s === must || s.cells.some(works));
-        }
-        // (nobody else fits in: one line for all of them. That goes for everybody who isn't there in any case, so whatever
-        // else keeps them out of that area need not be told)
-        const all = [...tr.chain, { steps: tr.dead?.steps || tr.steps || [] }, ...(tr.dead?.per || [])].flatMap((c) => c.steps.filter((s) => s.tech === 'full' && !s.over));
-        // (only when it is someone there who allows no more people, not the one who would join)
-        for (const f of all.filter((s) => !s.extra && (s.limRole || s.limJ === i || s.who.includes(s.limJ)))) {
-          const absent = (j) => j !== i && !f.who.includes(j) && !placed[j];
-          tr.chain = tr.chain.map((c) => (c.narrow && absent(c.j) && c.out.every(([r, k]) => cellAt(p, r, k).r === f.reg) ? { ...c, steps: [{ ...f, cells: c.out }] } : c));
-          for (const x of tr.dead?.per || []) if (absent(x.j) && x.cells.every(([r, k]) => cellAt(p, r, k).r === f.reg)) x.steps = [{ ...f, cells: x.cells }];
-          // (said once, it need not be said again between brackets)
-          const drop1 = (steps) => (steps || []).map((s) => (s.asides ? { ...s, asides: s.asides.filter((a) => !(absent(a.j) && cellAt(p, ...a.cell).r === f.reg)) } : s));
-          tr.chain = tr.chain.map((c) => ({ ...c, steps: drop1(c.steps) }));
-          if (tr.dead) tr.dead.steps = drop1(tr.dead.steps);
-          if (tr.steps) tr.steps = drop1(tr.steps);
-        }
-        // (full, and whoever is there can't be the one a clue asks for: that is the whole reason. "Gaia needs a bandit
-        // there, but apart from her only Viggo is, and he can't be that")
-        const j0 = tr.dead?.j;
-        if (j0 != null && tr.dead.had) for (const f of all.filter((s) => !s.extra && s.reg === area)) {
-          const there = [...new Set([...f.who, ...(outside ? [] : [i])])];
-          if (!there.includes(j0)) continue;
-          const fails = needsOf(p, M, rulesFor(p, M))[j0].find(({ k }) => {
-            const role = k.role ? (p.roles || []).find((r) => norm(r.id) === norm(k.role)) : null;
-            const open = role && isHiddenRole(role) && M['@' + norm(role.id)] === undefined;
-            const sub = { ...M, '@self': j0 };
-            const need = k.min != null ? k.min : k.n;
-            const from = [...evident[j0]].filter((y) => j0 !== i || cells.includes(y));
-            return need > 0 && p.suspects.every((s, j) => {
-              if (j === j0 || (open && roleSure['@' + norm(role.id)]?.no.has(j))) return true;
-              const spots = j === i ? cells : [...evident[j]].filter((z) => there.includes(j) || areaOf(z) !== area);
-              return !spots.some((z) => from.some((y) => {
-                const a = rc(y);
-                const b = rc(z);
-                if (a[0] === b[0] || a[1] === b[1]) return false;
-                const pos = Array(p.suspects.length).fill(null);
-                pos[j0] = a;
-                pos[j] = b;
-                return (!role || open || evalConstraint(p, { type: 'isRole', role: role.id }, j, pos, M)) && (!k.test || evalConstraint(p, k.test, j, pos, sub));
-              }));
-            });
-          });
-          if (!fails) continue;
-          tr.chain = tr.chain.filter((c) => c.steps.some((s) => s.tech === 'full')).map((c) => ({ ...c, steps: c.steps.filter((s) => s.tech === 'full') }));
-          if (!tr.chain.length) tr.chain = [{ j: j0, narrow: true, out: [], left: [], steps: [f] }];
-          tr.dead = { ...tr.dead, steps: [], lacks: { owner: j0, ci: fails.ci ?? null, role: fails.k.role || null, who: there.filter((j) => j !== j0) } };
-          break;
-        }
-        const others = [...tr.chain, ...(tr.dead?.lacks ? [{ steps: [{ tech: 'support' }] }] : []), ...(tr.dead?.steps || tr.steps || []).map((s) => ({ steps: [s] }))];
-        const rest = others.filter((c) => c.steps.some((s) => s.tech !== 'full'));
-        const read = rest.reduce((s, c) => s + 1 + 0.5 * (c.steps.filter((q) => q.tech !== 'full').length - 1), 0)
-          + 2 * new Set(others.flatMap((c) => c.steps.filter((s) => s.tech === 'full').map((s) => `${s.reg}/${s.who}`))).size + (tr.dead?.per?.length || 0)
-          // (what is told between brackets has to be read too)
-          + others.reduce((s, c) => s + c.steps.reduce((q, x) => q + (x.tech === 'full' ? 0 : 0.5 * (x.asides?.length || 0)), 0), 0);
+        const said = areaStory(i, { area, cells, outside }, cap, evident);
+        if (!said) { if (cap === Infinity) return; continue; }
+        const { tr, read } = said;
         if (use) { if (tr.dead) use(tr, read); return; }
         const keep = new Set((tr.left || []).map(([r, c]) => r * C + c));
         if (cap === Infinity && tr.dead && !outside) {

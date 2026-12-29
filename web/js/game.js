@@ -1145,6 +1145,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         else learn(h.fact.key, h.kind === 'fact' ? [h.value] : h.left);
       }
     }
+    // (who is left out of the story in silence: with the last of the reasoning, not with a bare answer)
+    if (h.also?.length && h.kind !== 'chain' && !(h.kind === 'general' && page < 0) && level === (['trial', 'cases', 'fact', 'narrow'].includes(h.kind) ? top - 1 : top)) body += alsoText(h);
     // back / next / close in the head, which never scrolls away; only the text below scrolls
     paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="hcount">${level}/${top}</span>
       <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div>
@@ -1346,9 +1348,9 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     const out = [];
     for (const x of h.parts) {
       if (x.kind === 'general') { out.push({ html: generalText(x), gone: generalGone(x), stay: generalStays(x), i: x.i, read: PAGE }); continue; }
-      if (x.kind === 'notes') { out.push({ html: `<p>${t('hExcludeIntro', nameOf(x.i), x.wrong.length)}</p>${list(notesItems(x))}`, gone: x.wrong.map((w) => w.cell), stay: [], i: x.i, read: 1 + x.wrong.length }); continue; }
+      if (x.kind === 'notes') { out.push({ html: `<p>${t('hExcludeIntro', nameOf(x.i), x.wrong.length)}</p>${list(notesItems(x))}${alsoText(x)}`, gone: x.wrong.map((w) => w.cell), stay: [], i: x.i, read: 1 + x.wrong.length }); continue; }
       const lead = x.fact ? `<p>${t('hChainFact', factQuestion(factOf(x.fact.key), x.fact.values))}</p>` : `<p>${x.drop.length ? t('hExcludeIntro', nameOf(x.i), x.out.length) : t('hFact3Ex', nameOf(x.i))}</p>`;
-      const end = x.fact ? `<p><b>${x.kind === 'fact' ? factAnswer(factOf(x.fact.key), x.value) : t('hLeft', valuesText(factOf(x.fact.key), x.left))}</b></p>` : '';
+      const end = alsoText(x) + (x.fact ? `<p><b>${x.kind === 'fact' ? factAnswer(factOf(x.fact.key), x.value) : t('hLeft', valuesText(factOf(x.fact.key), x.left))}</b></p>` : '');
       const pages = pagesOf(x, PAGE + 2);
       if (!pages.length) {
         const items = x.fact ? x.trials.map((tr) => story(tr)) : excludeItems(x);
@@ -1427,7 +1429,36 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     return `${t('hOnlyNot', nameOf(x.i), x.cells.length <= 4 && !sameSpots(h) ? sqs(x.cells) : '')}${l.length > 1 ? `<ul>${l.map((y) => `<li>${y}</li>`).join('')}</ul>` : ` ${l[0]}`}`;
   }
   const onlyEnd = (h) => `<p><b>${t('hOnlySo', names(h.who), h.at.length > 6 ? t('hYellowN', h.at.length) : sqs(h.at), h.who.length > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+  // "Viggo is not in your notes, but can't be in rows 9 and 10 either: ...": people the hint leaves out, whom the player
+  // has no notes for. In short why, or that an earlier hint showed it.
+  function alsoText(h) {
+    const where = (x) => (x.lines ? t('hAlsoIn', x.lines.lines.length > 1 ? linesName(x.lines) : lineNo(x.lines.axis, x.lines.lines[0])) : x.cells.length <= 4 ? t('hAlsoOn', sqs(x.cells)) : '');
+    const item = (x) => {
+      if (x.earlier) return t('hAlsoEarlier', nameOf(x.i), where(x));
+      const l = areaLines({ i: x.i, reg: x.reg, story: x.story, out: x.out, drop: [], outside: false });
+      const head = t('hAlso', nameOf(x.i), where(x));
+      // (one line: "... can't be there either: in the saloon there would be too many people then", without "that can't be")
+      if (l.length === 1) {
+        const el = document.createElement('div');
+        el.innerHTML = l[0];
+        const b = el.firstChild;
+        const plain = b?.nodeName === 'B' && el.textContent.slice(b.textContent.length).trim().length <= 1 ? `${b.innerHTML.replace(/\.$/, '')}.` : l[0];
+        const lead = t('hSelfStuck', '').replace(/[\s.]+$/, '');
+        if (plain.toLowerCase().startsWith(lead)) return `${head.replace(/\.$/, '')}: ${plain.slice(lead.length).trim()}`;
+        return `${head} ${plain}`;
+      }
+      return `${head}<ul>${l.map((y) => `<li>${y}</li>`).join('')}</ul>`;
+    };
+    return (h.also || []).map((x) => `<div class="halso">${item(x)}</div>`).join('');
+  }
+  // (before the conclusion, which is the last bold line)
   function generalText(h) {
+    const html = generalMain(h);
+    if (!h.also?.length) return html;
+    const at = html.lastIndexOf('<p><b>');
+    return at > 0 ? html.slice(0, at) + alsoText(h) + html.slice(at) : html + alsoText(h);
+  }
+  function generalMain(h) {
     if (h.rule === 'plain') return `<p>${t('hNotePlain', nameOf(h.i), h.stay.length)}</p>`;
     if (h.rule === 'full') {
       const who = names([...new Set((h.drop.length ? h.drop : h.out).map((o) => o[0]))]);

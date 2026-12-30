@@ -245,7 +245,7 @@ export function hintTexts(p, progress) {
       } else pages.push({ ...pg });
     }
     if (h.cell) {
-      const why = listSteps(h.end, h.i);
+      const why = [...(h.before || []).map(beforeText), ...listSteps(h.end, h.i)];
       pages.push({ html: `<p>${t('hAnswer', nameOf(h.i), sq(h.cell))}</p>${why.length ? `<p class="muted">${t('hBecause')}</p>${list(why)}` : `<p class="muted">${t('hChainLeft', nameOf(h.i))}</p>`}`, gone: [], stay: [h.cell], i: h.i, read: PAGE });
     } else if (h.drop.length && !h.tidy) pages[pages.length - 1].html += `<p><b>${t('hChainSo', h.drop.length)}</b></p>`;
     chainCache.set(h, pages);
@@ -925,6 +925,39 @@ export function hintTexts(p, progress) {
     const all = steps.map((st) => (new Set(st.js).size > 2 ? t('hBlockSeen') : stepText(st, i)));
     return all.filter(Boolean);
   }
+  // what a reason rests on without saying so ("rows 1, 2 and 3 are for Dick, Eva and Hans": why Eva can't be anywhere
+  // else), one line per person, told before it
+  function beforeText(c) {
+    const n = nameOf(c.j);
+    // ("Francesco was alone. In the barracks is Dick in any case, on the beach Hans": the same clue, said once)
+    const taken = c.steps.filter((st) => st.tech === 'taken' && st.owner === c.j);
+    if (c.narrow && taken.length > 1 && taken.length === c.steps.length) {
+      return t('hBefTaken', n, joinWith(taken.map((st) => `${regName(st.reg)} (${nameOf(st.other)})`), 'and'), taken.every((st) => st.sure));
+    }
+    const why = beforeWhy(c);
+    const line = (text) => `${text}${why ? `: ${why}` : ''}.`;
+    // (where they do stand, with reasons about all the other places: that has to be said)
+    const only = (text) => (!why || c.steps.every((st) => st.tech === 'pair') ? line(text) : t('hBefElse', text, why));
+    if (!c.narrow || c.left.length === 1) return only(t('hBefAt', n, sq(c.narrow ? c.left[0] : c.cell)));
+    if (c.left.length <= 3) return only(t('hBefOnly', n, joinWith(c.left.map(sq), 'or')));
+    const area = ([r, k]) => cellAt(p, r, k).r;
+    const areas = (cells) => [...new Set(cells.map(area))];
+    const left = areas(c.left);
+    const out = areas(c.out);
+    const named = (list) => list.every((x) => p.regions.find((g) => g.id === x)?.name);
+    if (!out.some((x) => left.includes(x))) {
+      if (left.length <= Math.min(2, out.length) && named(left)) return only(t('hBefIn', n, joinWith(left.map(regName), 'or')));
+      if (named(out)) return line(t('hBefNotIn', n, joinWith(out.map(regName), 'or')));
+    }
+    return line(t('hBefNot', n, c.out.length <= 4 ? sqs(c.out) : t('hSquaresN', c.out.length)));
+  }
+  function beforeWhy(c) {
+    // (rows and columns of people on the board: the player sees those, see listSteps)
+    const seen = (st) => st.tech === 'block' && (st.js || []).every((j) => progress().placed[j]);
+    const steps = c.steps.some((st) => !seen(st)) ? c.steps.filter((st) => !seen(st)) : c.steps;
+    const parts = steps.map((st) => (st.tech === 'pair' && c.narrow ? t('hBefClue', partRef(st.owner, st.ci)) : reasons([st], c.j)));
+    return [...new Set(parts.filter(Boolean))].join('; ');
+  }
   function stepText(st, i) {
     const who = nameOf(i);
     const m = st.cells.length;
@@ -979,7 +1012,7 @@ export function hintTexts(p, progress) {
   return {
     chainPages, pagesOf, sq, sqs, generalStays, generalGone, names, linesName, outNames, onlyNeed, nameOf, joinWith,
     quotaText, takenAreas, crowdLines, leastText, generalArea, regName, supposeText, onlyCould, remember, onlyEnd,
-    ruleWhy, viaText, stepText, listSteps, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
+    ruleWhy, viaText, stepText, listSteps, beforeText, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
     factQuestion, roleName, areaRef, factAnswer, valuesText, alsoText, quoteOnce,
   };
 }

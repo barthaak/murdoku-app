@@ -700,7 +700,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const {
     chainPages, pagesOf, sq, sqs, generalStays, generalGone, names, linesName, outNames, onlyNeed, nameOf, joinWith,
     quotaText, takenAreas, crowdLines, leastText, generalArea, regName, supposeText, onlyCould, remember, onlyEnd,
-    ruleWhy, viaText, stepText, listSteps, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
+    ruleWhy, viaText, stepText, listSteps, beforeText, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
     factQuestion, roleName, areaRef, factAnswer, valuesText, alsoText, quoteOnce,
   } = hintTexts(p, () => prog);
   // The hint box can be moved (drag its head) and resized (drag the corner), so it never has to cover the part of the
@@ -1071,7 +1071,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
           mark(line);
         }
       } else {
-        const items = listSteps(h.steps, i);
+        const items = [...(h.before || []).map(beforeText), ...listSteps(h.steps, i)];
         answer();
         if (items.length) body += `<p class="muted">${t('hBecause')}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
       }
@@ -1133,6 +1133,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     hintEl.querySelector('.hplace')?.addEventListener('click', () => {
       pushUndo();
       if (h.kind === 'chain') dropNotes(h.out);
+      // (notes the hint explained away on the way there)
+      for (const c of h.before || []) if (c.narrow) dropNotes(c.out.map((x) => [c.j, ...x]));
       place(i, ...h.cell);
       closeHint();
       commit();

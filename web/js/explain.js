@@ -1273,6 +1273,8 @@ const LONG_READ = 14;
 const LONG_SQUARE = 5;
 // and how long when it settles somebody at once: that is worth some more reading
 const LONG_SETTLE = 24;
+// how many lines may be told about others before the reason why somebody stands somewhere
+const BEFORE_MOST = 3;
 // only stories that go through the few ways a clue can still be met (see helperSplits): short, and quick to find
 let helpOnly = false;
 
@@ -1313,6 +1315,13 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       const also = hintBase.leftOut(x).filter((q) => !q.cells.every((c) => said.has(`${q.i}/${c}`)));
       for (const q of also) for (const c of q.cells) said.add(`${q.i}/${c}`);
       if (also.length) x.also = also;
+      // (somebody who is told about in both ways: once is enough)
+      if (also.length && x.before?.length) {
+        const same = (c, q) => c.narrow && c.j === q.i;
+        const covers = (c, q) => c.out.every((o) => q.cells.some((y) => String(y) === String(o)));
+        x.before = x.before.filter((c) => !also.some((q) => same(c, q) && covers(c, q)));
+        x.also = also.filter((q) => !x.before.some((c) => same(c, q)));
+      }
     }
   }
   return res;
@@ -1429,6 +1438,8 @@ function chainHint(first, base) {
     const t = propagate(p, placed, now, M, live);
     return t.dead < 0 && t.cand[i].size === 1 && t.cand[i].has(solIdx(i)) && t.singleRound[i] < Infinity ? t : null;
   };
+  // (what the last step rests on for others, as far as the notes don't show it, see backing)
+  const lead = (t, i, list) => backingOf(placed, { ...t, seen: (j, x) => base.noNote(j, x) }, i, after(list).now, rc);
   const story = (u, list) => {
     const { now, M, live } = after(list);
     const tr = u.fact ? tryCase(p, placed, now, { ...M, [u.fact.key]: u.val }, { key: u.fact.key, value: u.val }, u.deep, live.filter((f) => f.key !== u.fact.key))
@@ -1465,8 +1476,10 @@ function chainHint(first, base) {
       const end = list && settledBy(list, i);
       if (!end) continue;
       const steps = summarize(end.why[i], rc, end.why);
-      const read = list.reduce((s, u) => s + u.read, 0) + 0.5 * steps.length;
-      if (!best || read < best.read) best = { i, list, steps, read, t: end };
+      const before = lead(end, i, list);
+      if (before.length > BEFORE_MOST) continue; // (a list of its own: rather a smaller step first)
+      const read = list.reduce((s, u) => s + u.read, 0) + 0.5 * steps.length + before.length;
+      if (!best || read < best.read) best = { i, list, steps, before, read, t: end };
     }
     if (best) break;
     // the next round: everything that goes wrong now with a short story
@@ -1542,7 +1555,7 @@ function chainHint(first, base) {
   };
   let list = null;
   // (somebody who can be placed right away: that is the hint, not the small step before it)
-  if (best && !best.list.length) return { kind: 'deduce', i: best.i, cell: sol[best.i], unary: unaryCells(p, best.i, base.M).length, unaryCells: unaryCells(p, best.i, base.M), steps: best.steps, all: p.rows * C };
+  if (best && !best.list.length) return { kind: 'deduce', i: best.i, cell: sol[best.i], unary: unaryCells(p, best.i, base.M).length, unaryCells: unaryCells(p, best.i, base.M), steps: best.steps, before: best.before, all: p.rows * C };
   if (best && best.read <= CHAIN_READ) list = best.list;
   else {
     // nobody to place within a hint: the squares with the shortest stories, as long as together they clear a good number
@@ -1590,7 +1603,11 @@ function chainHint(first, base) {
     fill();
     let n = list.reduce((q, u) => q + worth(u), 0);
     // (only a few squares again: then rather somewhat more to read, with somebody on the board at the end)
-    if (n < CHAIN_FEW && !(best && best.read <= CHAIN_READ + 10)) best = pivot() || best;
+    if (n < CHAIN_FEW && !(best && best.read <= CHAIN_READ + 10)) {
+      const top = pivot();
+      if (top) top.before = lead(top.t, top.i, top.list);
+      if (top && top.before.length <= BEFORE_MOST) best = top;
+    }
     if (n < CHAIN_FEW && best && best.read <= PIVOT_READ) list = best.list;
     else {
       if (n < CHAIN_FEW) {
@@ -1638,7 +1655,7 @@ function chainHint(first, base) {
   const out = parts.flatMap((h) => (h.kind === 'general' ? h.out : h.out.map((c) => [h.i, ...c])));
   const drop = out.filter(([j, r, c]) => noted1(j, r * C + c));
   const read = list.reduce((s, u) => s + u.read, 0);
-  return { kind: 'chain', ...(best ? { i: best.i, cell: sol[best.i], end: best.steps } : {}), parts, out, drop, count: drop.length || out.length, score: read };
+  return { kind: 'chain', ...(best ? { i: best.i, cell: sol[best.i], end: best.steps, before: best.before } : {}), parts, out, drop, count: drop.length || out.length, score: read };
 }
 
 function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
@@ -1931,7 +1948,9 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   let strict = notedAt.size > 0;
   const canDrop = (i, x) => (strict ? !xs.has(x) && !!notes[i]?.has(x) : isOpen(i, x));
   const noted1 = (i, x) => !xs.has(x) && !!notes[i]?.has(x);
-  hintBase = { p, placed, sol, M, live, known, todo, noted1, withPre, rc, K, truth };
+  // (the player can see that this square is off for that person: crossed, or left out of the notes for them)
+  const noNote = (i, x) => xs.has(x) || (notes[i]?.size > 0 && !notes[i].has(x));
+  hintBase = { p, placed, sol, M, live, known, todo, noted1, noNote, withPre, rc, K, truth };
   // a quick sweep over everybody's squares (people with the fewest first) for squares that go wrong at once: the
   // fallback when nobody can be settled, done before the deep searches can use up the time
   let swept = null;
@@ -2721,14 +2740,30 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const w = why[i].find((q) => q.tech === 'demand' && q.must);
     return w ? why[i].filter((q) => q === w || (q.tech === 'demand' && q.d === w.d) || evalSelf(p, w.test, i, q.cell, M, p.suspects.length)) : why[i];
   };
+  // "Dick, Eva and Hans need rows 1, 2 and 3" says nothing to a player who still has Eva noted in row 7 as well: what a
+  // reason silently rests on is told before it (why Eva can't be there), but only as far as the player can't see it.
+  const backing = (i) => {
+    const mine = needed(i);
+    const t = { ...res, why: why.map((l, j) => (j === i ? mine : l)), seen: noNote };
+    const start = p.suspects.map((s, j) => (placed[j] ? new Set([solIdx(j)]) : new Set((notes[j]?.has(solIdx(j)) ? [...notes[j]] : own0(j)).filter((x) => !blockedByPlaced(x)))));
+    return backingOf(placed, t, i, start, rc);
+  };
   // 1. the easiest suspect that has become certain (and agrees with the solution, as a safety net)
   const ready = todo.filter((i) => cand[i].size === 1 && [...cand[i]][0] === solIdx(i) && singleRound[i] < Infinity);
   if (ready.length) {
     // where the player is already busy (several squares noted) comes first, unless it is clearly harder
     const score = (i) => singleRound[i] * 100 + new Set(needed(i).map((w) => w.tech)).size * 10 + why[i].length / 100 - ((noted[i] || 0) > 1 ? 150 : 0);
-    ready.sort((a, b) => score(a) - score(b));
-    const i = ready[0];
-    return { kind: 'deduce', i, cell: sol[i], unary: unary[i], unaryCells: unaryCells(p, i, M), steps: summarize(needed(i), rc, why), all: p.rows * C };
+    // (and what has to be told before it counts too: somebody whose story stands on its own is easier to follow)
+    const told = new Map(ready.sort((a, b) => score(a) - score(b)).slice(0, 5).map((j) => [j, backing(j)]));
+    const [i] = [...told.keys()].sort((a, b) => score(a) + 40 * told.get(a).length - score(b) - 40 * told.get(b).length);
+    // (a whole list to tell first is no hint: then rather a step on the way there, if there is a short one)
+    if (told.get(i).length > BEFORE_MOST) {
+      const [rule] = generals(false, true).sort((x, y) => y.drop.length / (2 + y.score) - x.drop.length / (2 + x.score));
+      if (rule) return rule;
+      sweep(Date.now() + BUDGET * 0.3, [0]);
+      if (swept && swept.rank <= LONG_SQUARE) return stepHint(swept);
+    }
+    return { kind: 'deduce', i, cell: sol[i], unary: unary[i], unaryCells: unaryCells(p, i, M), steps: summarize(needed(i), rc, why), before: told.get(i), all: p.rows * C };
   }
 
   // No straightforward step: try wrong values of hidden facts and wrong squares of suspects, and tell the story of
@@ -3343,7 +3378,7 @@ function narrowPass(out, t, fixedPlaced, start, fullChain, subjects, rc) {
     seen.add(w);
     for (const [q, fn] of storyDeps(w, s, n, rc)) {
       if (knownAt(q, w.round) || (!lostAsLines && w.lost?.some(([j]) => j === q))) continue;
-      const hid = t.why[q].filter((v) => v.round < w.round && (!fn || fn(v.cell)) && !plain(v));
+      const hid = t.why[q].filter((v) => v.round < w.round && (!fn || fn(v.cell)) && !plain(v) && !t.seen?.(q, v.cell));
       if (!hid.length) continue;
       if (!narrows.has(q)) narrows.set(q, new Set());
       const ws = narrows.get(q);
@@ -3398,6 +3433,19 @@ function fineMemo(p, key) {
   let a = m.get(key);
   if (!a) m.set(key, (a = new Uint8Array(p.rows * p.cols)));
   return a;
+}
+
+// What the reasons why person i has one square left (t: the reasoning, `start`: everybody's squares before it) rest on
+// without saying so: the lines to tell first, as in the stories.
+function backingOf(placed, t, i, start, rc) {
+  const mine = t.why[i];
+  const full = t.singleRound.map((r, j) => ({ j, r })).filter((o) => o.r > 0 && o.r < t.singleRound[i] && !placed[o.j] && o.j !== i).sort((a, b) => a.r - b.r)
+    .map((o) => ({ ...o, cell: rc(t.singleCell[o.j]), steps: summarize(t.why[o.j].filter((w) => w.round <= o.r), rc, t.why) }));
+  const need = new Set(mine.flatMap((w) => (w.tech === 'block' ? [w.j] : [])));
+  for (let k = full.length - 1; k >= 0; k--) if (need.has(full[k].j)) mentions(full[k].steps).forEach((j) => need.add(j));
+  const out = { chain: full.filter((c) => need.has(c.j)) };
+  addNarrows(out, t, placed, start, full, [[i, Infinity]], rc);
+  return out.chain.filter((c) => c.j !== i);
 }
 
 // Group the eliminations of one suspect into reasons (in the order they were found).

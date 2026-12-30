@@ -193,8 +193,6 @@ body.dark .tool.active small { color: #1b1b1baa; }
 .tool.submit:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
 .submit-why { margin-top: -.25rem; text-align: center; font-size: .72em; color: var(--muted); }
 .submit-why:empty { display: none; }
-.tool.eraser .fill { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #e05a47; }
-.tool.eraser.holding .fill { width: 100%; transition: width .9s linear; }
 .spacer { flex: 1; }
 
 /* ---------- board ---------- */

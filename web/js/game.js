@@ -54,6 +54,18 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     // undo and redo from the last time on this device, as long as the progress was not changed since (elsewhere)
     const u = loadUndo(p.id);
     if (u && u.board === boardOf(prog) && Array.isArray(u.undo)) { undoStack.push(...u.undo); redoStack.push(...(u.redo || [])); }
+    else if (prog.solved) {
+      // a solved puzzle whose steps are not here (solved on another device, or many puzzles ago): undo still opens it
+      // again, by taking the people off one at a time
+      const q = { ...JSON.parse(JSON.stringify(prog)), solved: false, elapsed: undefined, started: undefined };
+      const steps = [];
+      for (let i = n - 1; i >= 0; i--) {
+        if (!q.placed[i]) continue;
+        removePiece(i, q);
+        steps.unshift(JSON.stringify(q));
+      }
+      undoStack.push(...steps);
+    }
   }
   let undoSaver = null;
   // the app can be closed (or killed) without leaving the puzzle: write a pending save while that is still possible
@@ -95,7 +107,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     <aside class="g-tools">
       <div class="panel-title small">${t('tools')}</div>
       <button class="tool xtool" title="${t('xTool')} (x)"><span class="ti bigx">${ic('close', 'thick')}</span><span class="tl">${t('xTool')}</span></button>
-      <button class="tool eraser" title="${t('holdClear')}"><span class="ti">🧽</span><span class="tl">${t('erase')}<small>${t('holdShort')}</small></span><i class="fill"></i></button>
+      <button class="tool eraser" title="${t('eraseHelp')}"><span class="ti">🧽</span><span class="tl">${t('erase')}</span></button>
       <div class="undoredo">
         <button class="tool undo" title="${t('undo')} (Ctrl+Z)" aria-label="${t('undo')}"><span class="ti">${ic('undo')}</span><span class="tl">${t('undo')}</span></button>
         <button class="tool redo" title="${t('redo')} (Ctrl+Y)" aria-label="${t('redo')}"><span class="ti">${ic('redo')}</span><span class="tl">${t('redo')}</span></button>
@@ -113,8 +125,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     </aside>
   </div>`);
   root.appendChild(el);
-  // pull down to sync, but not from the board (dragging marks squares), the hint box or the eraser (they drag too)
-  pullToSync(el, { skip: '.board-wrap, .g-hint, .eraser, .selbar' });
+  // pull down to sync, but not from the board (dragging marks squares), or the hint box (they drag too)
+  pullToSync(el, { skip: '.board-wrap, .g-hint, .selbar' });
 
   const boardEl = el.querySelector('.boardbox');
   const cardsEl = el.querySelector('.cards');
@@ -385,11 +397,11 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   }
   const whoAt = (r, c) => prog.placed.findIndex((q) => q && q[0] === r && q[1] === c);
 
-  function removePiece(i) {
-    prog.placed[i] = null;
-    for (const k of Object.keys(prog.xAuto)) {
-      prog.xAuto[k] = prog.xAuto[k].filter((j) => j !== i);
-      if (!prog.xAuto[k].length) delete prog.xAuto[k];
+  function removePiece(i, q = prog) {
+    q.placed[i] = null;
+    for (const k of Object.keys(q.xAuto)) {
+      q.xAuto[k] = q.xAuto[k].filter((j) => j !== i);
+      if (!q.xAuto[k].length) delete q.xAuto[k];
     }
   }
   function place(i, r, c) {
@@ -1311,36 +1323,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     redoStack.length = 0;
     drawBoard();
   }
-  // eraser: a tap picks it as a tool (tap or drag over squares to clear them), holding clears all squares
-  const eraser = el.querySelector('.eraser');
-  let eraseTimer = null;
-  const eraseStart = (e) => {
-    e.preventDefault();
-    eraser.classList.add('holding');
-    eraseTimer = setTimeout(() => {
-      eraseTimer = null;
-      eraser.classList.remove('holding');
-      pushUndo();
-      // erasing is input too: the puzzle stays started and the clock keeps its time
-      const keep = { names: prog.names, elapsed: prog.elapsed, hint: prog.hint, known: prog.known, started: true };
-      prog = { ...emptyProgress(n), ...keep, sig: layoutSig(p) };
-      commit();
-    }, 900);
-  };
-  const eraseEnd = (e) => {
-    const short = eraseTimer !== null && e.type === 'pointerup';
-    clearTimeout(eraseTimer);
-    eraseTimer = null;
-    eraser.classList.remove('holding');
-    if (!short) return;
+  // eraser: picks it as a tool (then tap or drag over squares to clear them)
+  el.querySelector('.eraser').addEventListener('click', () => {
     eraseTool = !eraseTool;
     if (eraseTool) { xTool = false; selected = null; }
     refresh();
-  };
-  eraser.addEventListener('pointerdown', eraseStart);
-  eraser.addEventListener('pointerup', eraseEnd);
-  eraser.addEventListener('pointerleave', eraseEnd);
-  eraser.addEventListener('pointercancel', eraseEnd);
+  });
 
   // keyboard: letters select suspects, x = X tool, ctrl+z = undo, escape = deselect
   const onKey = (e) => {

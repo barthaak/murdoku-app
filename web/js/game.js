@@ -700,7 +700,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   const {
     chainPages, pagesOf, sq, sqs, generalStays, generalGone, names, linesName, outNames, onlyNeed, nameOf, joinWith,
     quotaText, takenAreas, crowdLines, leastText, generalArea, regName, supposeText, onlyCould, remember, onlyEnd,
-    ruleWhy, viaText, stepText, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
+    ruleWhy, viaText, stepText, listSteps, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
     factQuestion, roleName, areaRef, factAnswer, valuesText, alsoText, quoteOnce,
   } = hintTexts(p, () => prog);
   // The hint box can be moved (drag its head) and resized (drag the corner), so it never has to cover the part of the
@@ -1071,7 +1071,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
           mark(line);
         }
       } else {
-        const items = h.steps.map((st) => stepText(st, i)).filter(Boolean);
+        const items = listSteps(h.steps, i);
         answer();
         if (items.length) body += `<p class="muted">${t('hBecause')}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
       }

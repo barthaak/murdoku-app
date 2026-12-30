@@ -245,7 +245,7 @@ export function hintTexts(p, progress) {
       } else pages.push({ ...pg });
     }
     if (h.cell) {
-      const why = h.end.map((st) => stepText(st, h.i)).filter(Boolean);
+      const why = listSteps(h.end, h.i);
       pages.push({ html: `<p>${t('hAnswer', nameOf(h.i), sq(h.cell))}</p>${why.length ? `<p class="muted">${t('hBecause')}</p>${list(why)}` : `<p class="muted">${t('hChainLeft', nameOf(h.i))}</p>`}`, gone: [], stay: [h.cell], i: h.i, read: PAGE });
     } else if (h.drop.length && !h.tidy) pages[pages.length - 1].html += `<p><b>${t('hChainSo', h.drop.length)}</b></p>`;
     chainCache.set(h, pages);
@@ -875,7 +875,7 @@ export function hintTexts(p, progress) {
     const rest = h.steps.filter((st) => st.tech !== 'block');
     const items = h.via.map((v) => {
       const head = t(v.marks ? (v.steps.length ? 'hMustMarksAnd' : 'hMustMarks') : v.steps.length ? 'hMust' : mustClue(v.j), nameOf(v.j), sq(v.cell));
-      const why = v.steps.map((st) => `<li>${stepText(st, v.j)}</li>`).join('');
+      const why = listSteps(v.steps, v.j).map((x) => `<li>${x}</li>`).join('');
       return `<li>${head}${why ? `<ul>${why}</ul>` : ''}</li>`;
     });
     const more = rest.map((st) => stepText({ ...st, cells: [h.cell], one: true }, i)).join(' ');
@@ -910,6 +910,20 @@ export function hintTexts(p, progress) {
     if (cells.length > 12 || groups.size > 4) return need.left?.length && need.left.length <= 8 ? ` ${t('hNeedLeft', o, sqs(need.left))}` : '';
     const parts = [...groups.values()].map((list) => (cells.length === 1 ? why(list[0]) : `${where(list)}: ${why(list[0])}`));
     return ' ' + t('nNeed', o, at, parts.join('; '));
+  }
+  // the reasons to list for why somebody stands somewhere. Rows and columns of people who are already on the board are
+  // left out: the player sees those (the crosses are there). Only when nothing else is left they are the reason.
+  function listSteps(steps, i) {
+    const open = (j) => !progress().placed[j];
+    const rest = steps.flatMap((st) => {
+      if (st.tech !== 'block') return [st];
+      const js = (st.js || []).filter(open);
+      return js.length ? [{ ...st, js, ...(st.lines ? { lines: st.lines.filter((l) => open(l.by)) } : {}) }] : [];
+    });
+    const texts = rest.map((st) => stepText(st, i)).filter(Boolean);
+    if (texts.length) return texts;
+    const all = steps.map((st) => (new Set(st.js).size > 2 ? t('hBlockSeen') : stepText(st, i)));
+    return all.filter(Boolean);
   }
   function stepText(st, i) {
     const who = nameOf(i);
@@ -965,7 +979,7 @@ export function hintTexts(p, progress) {
   return {
     chainPages, pagesOf, sq, sqs, generalStays, generalGone, names, linesName, outNames, onlyNeed, nameOf, joinWith,
     quotaText, takenAreas, crowdLines, leastText, generalArea, regName, supposeText, onlyCould, remember, onlyEnd,
-    ruleWhy, viaText, stepText, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
+    ruleWhy, viaText, stepText, listSteps, story, ownWhy, notesItems, tiedRefs, generalText, excludeItems, nudge, factOf,
     factQuestion, roleName, areaRef, factAnswer, valuesText, alsoText, quoteOnce,
   };
 }

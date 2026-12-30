@@ -1,6 +1,7 @@
 // Small UI helpers: modals, toasts, avatars.
 import { esc } from './board.js';
 import { avatarColor, missingDrawings, OBJECT_NL } from './art.js';
+import { missingItems } from './table-items.js';
 import { t, getLang } from './i18n.js';
 
 // Small line icons for buttons. Text arrows and crosses (← → ✕ ↶ ↷ ↺) sit at a different height in every font
@@ -67,6 +68,12 @@ export function missingText(p) {
   const shown = (type) => (getLang() === 'en' ? type : OBJECT_NL[type] || type);
   const list = missingDrawings(p).map((m) => t('noDrawingItem', m.name, m.standIn && shown(m.standIn)));
   return list.length ? t('noDrawing', list.join(', ')) : '';
+}
+
+// the same for the small things on tables, or '': only decoration, so a remark and no warning
+export function missingItemsText(p) {
+  const list = missingItems(p);
+  return list.length ? t('noDrawingOnTable', list.join(', ')) : '';
 }
 
 export function formatTime(ms) {

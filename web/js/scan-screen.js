@@ -6,7 +6,7 @@ import {
 } from './scanner.js';
 import { applyChapters, chapterLabel } from './chapters.js';
 import { t } from './i18n.js';
-import { downloadFiles, modal, message, h, toast, formatTime, ic, missingText } from './ui.js';
+import { downloadFiles, modal, message, h, toast, formatTime, ic, missingText, missingItemsText } from './ui.js';
 import { saveSettings, saveUserPuzzle, newId, saveScanImages, loadScanImages, clearProgress } from './storage.js';
 import { root, settings, allPuzzles, chapterList, scanExample } from './state.js';
 import { go } from './nav.js';
@@ -108,7 +108,7 @@ export async function aiCheck(id, cp, after) {
       await saveScanImages(id, images.map((i) => i.dataUrl)).catch(() => {});
       w.close();
       after();
-      toast(`🤖 ${t('aiCheckDone')} ${w.costText()} ${missingText(rest)}`, 7000);
+      toast(`🤖 ${t('aiCheckDone')} ${w.costText()} ${missingText(rest)} ${missingItemsText(rest)}`, 7000);
     } catch (e) {
       w.close();
       console.error(e);
@@ -252,7 +252,9 @@ async function storeScan(raw, chosen, images) {
   delete raw.chapterCheck;
   if (raw.unknownTheme) msgs.push(t('themeUnknown', raw.unknownTheme));
   if (missingText(raw)) msgs.push(missingText(raw));
-  if (msgs.length) scanMessage = { id: raw.id, msg: { text: msgs.join(' '), kind: 'warn' } };
+  const kind = msgs.length ? 'warn' : 'info';
+  if (missingItemsText(raw)) msgs.push(missingItemsText(raw));
+  if (msgs.length) scanMessage = { id: raw.id, msg: { text: msgs.join(' '), kind } };
   raw.format = 1;
   saveUserPuzzle(raw);
   await saveScanImages(raw.id, images.map((i) => i.dataUrl)).catch(() => {});

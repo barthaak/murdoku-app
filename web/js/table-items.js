@@ -83,6 +83,13 @@ const ITEMS = {
 export const TABLE_ITEMS = Object.keys(ITEMS);
 export const hasItems = (o) => Array.isArray(o?.items) && o.items.some((it) => ITEMS[it?.what] && Array.isArray(it.at));
 
+// The names of the things on the tables of a puzzle that can't be drawn (yet): a scan keeps them, so they appear by
+// themselves once their drawing is added here.
+export function missingItems(p) {
+  const on = (p.objects || []).flatMap((o) => (Array.isArray(o.items) ? o.items : []));
+  return [...new Set(on.filter((it) => it?.what && !ITEMS[it.what]).map((it) => String(it.label || it.what)))];
+}
+
 // The things on a table, for a drawing of 100 units per square whose top left square is (r0, c0). A thing on a square
 // that no longer belongs to the table (changed in the editor) is left out.
 export function itemsSvg(o, r0, c0) {

@@ -4,7 +4,7 @@ import { buildBoard, esc, seatIcons, pieceHtml, markSquares, doorSide } from './
 import { checkAsync, cancelCheck } from './analysis.js';
 import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, spansSquares, isWindow, isDoorway } from './art.js';
 import { t, getLang } from './i18n.js';
-import { h, toast, downloadText, avatarHtml, ic, missingText } from './ui.js';
+import { h, toast, downloadText, avatarHtml, ic, missingText, missingItemsText } from './ui.js';
 import { loadScanImages } from './storage.js';
 import { cropPortrait, rotatePortrait } from './portrait-crop.js';
 import { applyChapters, chapterLabel } from './chapters.js';
@@ -565,6 +565,7 @@ export function mountEditor(root, raw, { onBack, onSave, onPlay, onAiCheck, init
       <button class="btn small addreg">${t('addRegion')}</button>
       <h4>${t('objects')}</h4>
       ${missingText(cp) ? `<p class="warnbox">${esc(missingText(cp))}</p>` : ''}
+      ${missingItemsText(cp) ? `<p class="muted no-items">${esc(missingItemsText(cp))}</p>` : ''}
       <div class="list objs">${(cp.objects || []).map((o, i) => `<div class="orow ${o === selObj ? 'on' : ''}" data-i="${i}"><button class="oname">${esc(o.label || objName(o.type))}</button><small>${o.cells.map((x) => `(${x[0] + 1},${x[1] + 1})`).join(' ')}</small>
         ${inWall(o) ? '' : `<label class="chk"><input type="checkbox" class="occ" ${o.occupiable !== false ? 'checked' : ''}>${t('occupiable')}</label>`}</div>`).join('')}</div>`;
     body.querySelector('.size').addEventListener('change', (e) => resize(+e.target.value));

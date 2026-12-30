@@ -5,7 +5,8 @@ import { scanCheckAsync } from './analysis.js';
 import { OBJECT_TYPES, TERRAIN_LIST } from './art.js';
 import { TABLE_ITEMS } from './table-items.js';
 import { chapterPrompt, applyChapters, CHAPTER_SCAN_PROMPT } from './chapters.js';
-import { GENERAL_EXAMPLE, exampleText } from './scan-example.js';
+import { GENERAL_SCAN_EXAMPLE, exampleText } from './scan-example.js';
+import { foldObjectColors, spreadObjectColors } from './object-colors.js';
 import { boardFromPhoto } from './photo-grid.js';
 
 // The SDK is bundled in web/vendor (npm run vendor:sdk). No code is loaded from elsewhere: the security
@@ -59,7 +60,8 @@ Transcribe the puzzle with extreme care. Work square by square. Do NOT try to so
   "roles": [ { "id": "bandit", "name": "bandiet", "gender": "m", "count": 1 } ],   // only when the page introduces a hidden role (e.g. "There are 3 bandits" = count 3); "gender" only when ALL holders have that gender; "among": [names] when the page says who it can be ("find out which of Anna, Bob and Carl is the …"). A class that is visible on the page (e.g. from the colour of the name plates) is {"id","name","members":[names]}; a role that goes with special squares is {"id","name","count","test":{constraint}} (see the chapters below)
   "chapters": ["<chapter id>"],          // the book chapters whose special rules apply (see below)
   "rules": [ <constraint> ],             // page-wide statements that hold for EVERY suspect (e.g. "All bandits were alone with someone who was not a bandit"); write them once here, not in every suspect; give each a "text" with the printed words of that statement
-  "objects": [ { "type": "<object type from the list below>", "label": optional string, "cells": [[r,c],...], "occupiable": bool } ],
+  "objects": [ { "type": "<object type from the list below>", "label": optional string, "cells": [[r,c],...], "occupiable": bool, "standIn": "<only for a thing without a drawing, see Objects>" } ],
+  "objectColors": { "<icon, else type>": "#rrggbb" | ["#rrggbb", "#rrggbb"] },   // the printed colour of each kind of thing, once per kind (see Object colours)
   "legend": [ { "text": string } ],      // printed legend items, e.g. "Sand can be occupied"
   "synonyms": { "<word used in clues>": "<terrain or object type>" },
   "suspects": [ {
@@ -81,7 +83,8 @@ Terrain: the floor/ground drawn in each square. Use ONLY these kinds (each has m
 Patterns: the kind in terrainKey says what the ground is (the clues use it); terrainLooks only says how it is drawn. Patterns: plain (no drawing at all), tiles (2×2 blocks per square), checks (4×4), diamond, dots (small diamonds on the tile corners), slabs (a frame in every square), parquet, lattice (thick diagonal bars), trellis (thin diagonal lines), planks, brick (upright bricks), bricks (lying bricks), stonewall (rough lying wall stones), blocks (two rows of big blocks), stones (irregular flat stones), pebbles (small round stones), grass (loose sprigs), field (dense short blades), waves (diagonal wavy stripes, as in sand), ripples (lying ripples in water), water (patches with light lines), gleam, spots, patches, asphalt. Usual drawing: floor = planks, brick = bricks, tiles = tiles, cobbles/rock/cave = stones, grass/prairie = grass, field = field, sand/snow = waves, water = water. color2 is the colour of the drawing itself; leave it out when it is just a shade of the ground.
 Colours: give every terrainMap char its own colour in terrainColors, as the page prints it (the books colour rooms: cream bricks in one room, purple bricks in the next, red planks in a saloon; royal rooms are often purple). Correct for the photo's lighting (a warm lamp makes everything yellow/orange; judge against the white page) and give the clean, slightly light printed colour. Areas with the same texture but a different colour get different terrainMap chars (e.g. "f" = cream bricks, "p" = purple bricks, both "brick"). Compare every area with the other areas of the same texture: the books usually tint each room differently even when the brick or plank pattern is the same (a light pinkish brick post office, a mid-grey barber's and a dark brown cell side by side), and the photo's uneven light makes those differences look smaller than they are. Reuse a terrain char for another area only when its ground really is the same colour; when in doubt, give the area its own char and colour. Keep one char per area unless the ground inside it visibly changes (a rug, a path, a strip of water).
 
-Objects: pictured things on squares. "type" MUST be one of these English names (each has a drawn icon): ${OBJECT_TYPES.join(', ')}. Pick the closest match (e.g. a sack → "bag", a wardrobe → "cabinet", a buffalo → "bison", a campfire → "fire", a trough or dish → "bowl"); never use other words or the printed language for "type". Every seat for one person is "type":"chair": a wooden chair with an open back (you see the floor between its posts) as it is, a padded armchair with a closed, rounded back with "icon":"armchair" added. More things come in several drawings: keep the plain "type" and add an "icon" when the picture is the other kind: a tree → "pine" (fir), "palm" or "baretree" (dead, no leaves); a shrub → "flower" (with flowers), "berrybush", "agave" (long pointed leaves) or "hydrangea"; a statue → "falconstatue" or "jackalstatue"; a chest → "openchest"; a safe with its door open → "opensafe"; a wagon → "coveredwagon" or "minecart"; a cannon seen from the side → "sidecannon"; a pile of papyrus rolls → "scrolls"; a bed with a fur hide → "furbed"; a round table → "roundtable". Small things lying on a table or counter (a mug, papers) are decoration, never objects of their own: list them on the table as "items":[{"what":"mug","at":[row,col]}], "at" being the middle of the thing in squares counted from the board's top left corner (0-based, so [3.5,2.5] is the middle of the square in row index 3, column index 2). "what" is one of: ${TABLE_ITEMS.join(', ')}. Leave out a thing that is unclear or not in this list. A closed cardboard box is "box", a wooden one with planks "crate"; a round open cauldron is "pot". Only set "label" when a word is printed on/next to the object in the picture. A multi-square object (bed, table, desk, counter, sofa, bench, bookshelf, cabinet, piano, bath, stove, wagon) is ONE object that lists every square it covers; furniture is not always a rectangle (an L-shaped table or counter covers e.g. [[4,1],[4,2],[4,3],[5,3]]), so look where its outline really goes. occupiable: whether a person can be on it. Usually chairs, armchairs, beds, sofas, benches, rafts, boats and rideable animals (horse, donkey — e.g. "sat on a horse") ARE occupiable; tables, cabinets, stoves, plants, trees, shrubs, rocks, barrels, baskets, bags, other animals, chests, boxes, statues ARE NOT. If a clue says someone was ON/IN an object, that object must be occupiable. If the page has an empty answer grid, its darker/shaded squares are exactly the non-occupiable ones, rounded boxes mark occupiable objects/boats, and its thick lines repeat the area walls: use it to verify both.
+Objects: pictured things on squares. "type" is one of these English names (each has a drawn icon): ${OBJECT_TYPES.join(', ')}. Pick the closest match (e.g. a sack → "bag", a wardrobe → "cabinet", a buffalo → "bison", a campfire → "fire", a trough or dish → "bowl"); never use the printed language for "type". Only when a thing is really something else than everything in this list (a telescope, a globe) invent no match: give its own plain English name as "type" (singular, the same name for every one of them), the printed language's word for it as "label", and as "standIn" the type from the list that looks most like it (leave "standIn" out when nothing does); in constraints and synonyms use that English name. The app then tells the user that a drawing is missing. Every seat for one person is "type":"chair": a wooden chair with an open back (you see the floor between its posts) as it is, a padded armchair with a closed, rounded back with "icon":"armchair" added. More things come in several drawings: keep the plain "type" and add an "icon" when the picture is the other kind: a tree → "pine" (fir), "palm" or "baretree" (dead, no leaves); a shrub → "flower" (with flowers), "berrybush", "agave" (long pointed leaves) or "hydrangea"; a statue → "falconstatue" or "jackalstatue"; a chest → "openchest"; a safe with its door open → "opensafe"; a wagon → "coveredwagon" or "minecart"; a cannon seen from the side → "sidecannon"; a pile of papyrus rolls → "scrolls"; a bed with a fur hide → "furbed"; a round table → "roundtable". Small things lying on a table or counter (a mug, papers) are decoration, never objects of their own: list them on the table as "items":[{"what":"mug","at":[row,col]}], "at" being the middle of the thing in squares counted from the board's top left corner (0-based, so [3.5,2.5] is the middle of the square in row index 3, column index 2). "what" is one of: ${TABLE_ITEMS.join(', ')}. Leave out a thing that is unclear or not in this list. A closed cardboard box is "box", a wooden one with planks "crate"; a round open cauldron is "pot". Otherwise only set "label" when a word is printed on/next to the object in the picture. A multi-square object (bed, table, desk, counter, sofa, bench, bookshelf, cabinet, piano, bath, stove, wagon) is ONE object that lists every square it covers; furniture is not always a rectangle (an L-shaped table or counter covers e.g. [[4,1],[4,2],[4,3],[5,3]]), so look where its outline really goes. occupiable: whether a person can be on it. Usually chairs, armchairs, beds, sofas, benches, rafts, boats and rideable animals (horse, donkey — e.g. "sat on a horse") ARE occupiable; tables, cabinets, stoves, plants, trees, shrubs, rocks, barrels, baskets, bags, other animals, chests, boxes, statues ARE NOT. If a clue says someone was ON/IN an object, that object must be occupiable. If the page has an empty answer grid, its darker/shaded squares are exactly the non-occupiable ones, rounded boxes mark occupiable objects/boats, and its thick lines repeat the area walls: use it to verify both.
+Object colours: give in objectColors every kind of thing on the board its main printed colour, once per kind (the same kind has one colour in the whole puzzle). The key is the "icon" when the object has one, else its "type". It is the colour of the seat of a chair, the top of a table or desk, the blanket of a bed, the leaves of a plant or tree, the wood of a cabinet, the coat of an animal. Two colours for: plant [leaves, pot], bookshelf [wood, books], flower and berrybush [leaves, flowers or berries]. Correct for the photo's lighting as for the ground, and never take the colour of the outline, a shadow or the ground beside it. Leave out doors, windows, marked squares, fire, blood, gold and dynamite.
 A door drawn in a wall between two squares is {"type":"door","between":true,"cells":[[r,c],[r2,c2]],"occupiable":true} listing exactly the two squares on both sides of that wall (they stay free to stand on). A door is always one square wide: even a wide swing door (saloon doors) that looks centred on a grid line belongs to the one square it overlaps most on each side, never to four squares. A window drawn on a thick line (a white bar) is {"type":"window","between":true,"cells":[[r,c],[r2,c2]],"occupiable":true} with the two squares on both sides; on the outer edge of the board list its one square plus "side":"t"|"b"|"l"|"r" (doors in the outer edge too). "In front of a window" = {"type":"beside","what":"window"}. A thing drawn on the crossing point of four squares (e.g. a cat, never a door) is {"type":"<type>","between":true,"cells":[the 4 squares],"occupiable":true}. Squares that are only marked (a coloured frame or a symbol on an otherwise free square, as in some book chapters) are {"type":"mark","label":"<name>","color":"<css colour>","icon":"<object type of the symbol>","cells":[...],"occupiable":true}; {"type":"on","what":"<label>"} tests standing on one.
 
 Constraint types (use the terrain/object type names you defined; region refs are area ids or names):
@@ -232,6 +235,11 @@ function extractJson(text) {
   return JSON.parse(body);
 }
 
+// The checked answer made into a puzzle: colours on the objects, portraits cut out of the photos.
+function finishScan(puzzle, images) {
+  return cropPortraits(spreadObjectColors(puzzle), images);
+}
+
 function cropPortraits(puzzle, images) {
   for (const s of puzzle.suspects || []) {
     const b = s.portraitBox;
@@ -293,24 +301,25 @@ export async function scanPuzzle(images, opts = {}) {
     text: 'Transcribe this Murdoku puzzle into the JSON format. Double-check the grid size, every area wall, every object position and every clue before answering.',
   });
   const puzzle = await converse(content, opts);
-  return cropPortraits(puzzle, images);
+  return finishScan(puzzle, images);
 }
 
 // Re-check a puzzle the user already corrected by hand: keep their fixes, redo everything else carefully.
 export async function recheckPuzzle(images, current, opts = {}) {
-  const slim = JSON.parse(JSON.stringify(current));
+  const slim = JSON.parse(JSON.stringify(foldObjectColors(current)));
   for (const k of ['id', 'builtin', 'overridesBuiltin', 'updatedAt', 'chapterRules']) delete slim[k];
   slim.suspects = (slim.suspects || []).map(({ portrait, ...s }) => s);
   const content = imageContent(images);
   content.push({
     type: 'text',
-    text: `Below is an earlier transcription of this puzzle. The user has corrected parts of it by hand (for example area walls), so treat the grid size, regionMap and region names as verified: only change them when the image clearly proves them wrong. Re-check everything else against the image(s) with great care: terrain (kind by texture, and a printed colour per terrain char in terrainColors), every object (position, type from the icon list, occupiable), region kinds/tags, roles, the note, and above all every clue: encode each part of each clue with the allowed constraint types. Then output the complete corrected JSON (give every suspect a portraitBox in pixels; the earlier portraits may be cut out wrongly).
+    text: `Below is an earlier transcription of this puzzle. The user has corrected parts of it by hand (for example area walls), so treat the grid size, regionMap and region names as verified: only change them when the image clearly proves them wrong. Re-check everything else against the image(s) with great care: terrain (kind by texture, and a printed colour per terrain char in terrainColors), every object (position, type from the icon list, occupiable; keep the icon, items and standIn that are there and right), the colour per kind in objectColors, region kinds/tags, roles, the note, and above all every clue: encode each part of each clue with the allowed constraint types. Then output the complete corrected JSON (give every suspect a portraitBox in pixels; the earlier portraits may be cut out wrongly).
 
 \`\`\`json
 ${JSON.stringify(slim, null, 1)}
 \`\`\``,
   });
   const puzzle = await converse(content, opts);
+  puzzle.objectColors = { ...slim.objectColors, ...puzzle.objectColors };
   // keep the portraits we already have
   const old = new Map((current.suspects || []).map((s) => [String(s.name || '').toLowerCase(), s.portrait]));
   for (const s of puzzle.suspects || []) {
@@ -318,7 +327,7 @@ ${JSON.stringify(slim, null, 1)}
     const pic = old.get(String(s.name || '').toLowerCase());
     if (pic && !Array.isArray(s.portraitBox)) s.portrait = pic;
   }
-  return cropPortraits(puzzle, images);
+  return finishScan(puzzle, images);
 }
 
 // One conversation: transcribe, then let the solver check the result; on no/multiple solutions the findings go back to
@@ -333,7 +342,7 @@ async function converse(content, { apiKey, model, effort, signal, onProgress, on
   // cache the system prompt + photos: repair rounds then re-read them at a fraction of the price
   const cached = content.map((b, i) => (i === content.length - 1 ? { ...b, cache_control: { type: 'ephemeral' } } : b));
   const messages = [{ role: 'user', content: cached }];
-  const system = SYSTEM + '```json\n' + exampleText(example || GENERAL_EXAMPLE) + '\n```' + chapterPrompt(chapters, chosenChapters);
+  const system = SYSTEM + '```json\n' + exampleText(example || GENERAL_SCAN_EXAMPLE) + '\n```' + chapterPrompt(chapters, chosenChapters);
   let puzzle = null;
   const level = effort || 'medium';
   // "Zuinig" never pays for a repair round; otherwise one cheap round (low effort, only the changed fields)
@@ -449,7 +458,7 @@ export function appScanPrompt(images, { chapters = [], chosenChapters = null, ex
   const list = files.map((f, k) => `Image ${k} = ${f.name} (${f.width}×${f.height} px)${f.of === undefined ? ': a photo of the puzzle.' : `: ${closeUpNote(f.of, images.length)}`}`);
   // (the first line is the task: the Claude app may get only the attachments, without a message)
   return 'TASK: transcribe the attached Murdoku puzzle photos into the JSON format described below, and answer with that JSON.\n\n'
-    + SYSTEM + '```json\n' + exampleText(example || GENERAL_EXAMPLE) + '\n```' + chapterPrompt(chapters, chosenChapters)
+    + SYSTEM + '```json\n' + exampleText(example || GENERAL_SCAN_EXAMPLE) + '\n```' + chapterPrompt(chapters, chosenChapters)
     + `\n\n---\n\nThe attached images, in this order:\n${list.join('\n')}\nIf the names of the images are not shown to you: the photos show the whole page(s), a close-up shows only the straightened grid. The chat may show you the images smaller: still give every portraitBox in pixels of the sizes stated here.\n\n`
     + 'Transcribe this Murdoku puzzle into the JSON format. Double-check the grid size, every area wall, every object position and every clue before answering.';
 }
@@ -464,9 +473,9 @@ export async function checkAppAnswer(text, { chapters = [], previous = null } = 
   return { puzzle, feedback };
 }
 
-// The checked answer made into a puzzle: portraits cut out of the photos.
+// The same for an answer from the Claude app (which stays as it is, for a next repair).
 export function finishAppScan(puzzle, images) {
-  return cropPortraits(JSON.parse(JSON.stringify(puzzle)), images);
+  return finishScan(JSON.parse(JSON.stringify(puzzle)), images);
 }
 
 const MAX_REPAIRS = 1;

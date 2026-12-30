@@ -370,6 +370,7 @@ web/                    de app (statische bestanden, geen build-stap)
   js/settings-dialogs.js instellingen, API-sleutel en profielen
   js/scanner.js         foto -> puzzel-JSON (Claude vision, via de API of de Claude-app)
   js/photo-grid.js      zoekt het bord in een foto en trekt het recht
+  js/object-colors.js   de kleur per soort voorwerp, zoals een scan die geeft
   js/scan-example.js    het ene voorbeeld dat bij een scan meegaat
   js/storage.js         opslag op het apparaat (puzzels, voortgang per profiel, instellingen)
   js/sync.js            synchroniseren met de gist

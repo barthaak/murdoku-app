@@ -427,7 +427,8 @@ const ALIAS = {
   touw: 'rope', boek: 'book', books: 'book', boeken: 'book', edelsteen: 'gem', diamond: 'gem', diamant: 'gem', jewel: 'gem', sleutel: 'key', fles: 'bottle',
 };
 
-function iconKey(word) {
+// exact: only the word itself (or its plural), not a drawing that merely ends the same ("lighthouse" → house)
+function iconKey(word, exact = false) {
   let w = String(word || '').toLowerCase().trim().replace(/[_-]+/g, ' ');
   if (ICONS[w]) return w;
   if (ALIAS[w]) return ALIAS[w];
@@ -440,10 +441,26 @@ function iconKey(word) {
     if (ICONS[s]) return s;
     if (ALIAS[s]) return ALIAS[s];
   }
+  if (exact) return null;
   // last word of a compound ("wooden chair", "eettafel")
   for (const k of Object.keys(ICONS)) if (k.length >= 4 && w.endsWith(k)) return k;
   for (const k of Object.keys(ALIAS)) if (k.length >= 4 && w.endsWith(k)) return ALIAS[k];
   return null;
+}
+
+// The drawing of an object. A thing without a drawing of its own can name the one that looks most like it as `standIn`;
+// that only counts until its own drawing is added here.
+const drawingOf = (type, iconHint, o) => iconKey(iconHint) || iconKey(type, true) || iconKey(o?.standIn) || iconKey(type);
+
+// The kinds of things in a puzzle that have no drawing of their own: [{ name, standIn }] (standIn: the type drawn
+// instead, or null for the neutral block)
+export function missingDrawings(p) {
+  const out = new Map();
+  for (const o of p.objects || []) {
+    if (o.type === 'mark' || iconKey(o.icon) || iconKey(o.type, true) || (!o.standIn && iconKey(o.type))) continue;
+    if (!out.has(o.type)) out.set(o.type, { name: o.label || o.type, standIn: drawingOf(o.type, null, o) });
+  }
+  return [...out.values()];
 }
 
 // Generic fallbacks: a neutral block (can't stand there) or a cushion (can stand there). No words.
@@ -510,7 +527,7 @@ function tint(markup, key, color, color2) {
 
 // o: the object, for its own colours
 export function objectIcon(type, iconHint, occupiable = true, o = null) {
-  const key = iconKey(iconHint) || iconKey(type);
+  const key = drawingOf(type, iconHint, o);
   if (key) return o ? tint(ICONS[key], key, o.color, o.color2) : ICONS[key];
   return occupiable === false ? GENERIC_SOLID : GENERIC_OCC;
 }
@@ -748,7 +765,7 @@ let plateSeq = 0;
 // Types drawn in their own shape when they cover several squares.
 // cells: [[r,c],...] of one object. Returns an SVG covering the object's bounding box, or null (use the icon).
 export function objectShapeSvg(type, iconHint, cells, o = null) {
-  const key = iconKey(iconHint) || iconKey(type);
+  const key = drawingOf(type, iconHint, o);
   if (key === 'sphinx' && cells?.length > 1) return sphinxSvg(cells);
   let st = PLATES[key];
   if (st && isColor(o?.color)) {

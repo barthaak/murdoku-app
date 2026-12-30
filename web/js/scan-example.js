@@ -8,6 +8,8 @@
 // example as soon as its first puzzle is done.
 // Pure data + helpers (no DOM): the caller gives the puzzles and the check.
 
+import { foldObjectColors } from './object-colors.js';
+
 // A small made-up puzzle with exactly one solution (positions and the names of the two unnamed areas): areas with
 // and without a name, multi-square furniture, things to sit or lie on, a boat on water (where one may stand, as in the books),
 // and clues of several kinds, each with the words it stands for.
@@ -76,11 +78,21 @@ export const GENERAL_EXAMPLE = {
   ],
 };
 
+// ... and as the scanner shows it: with the colours of the things (the app itself draws this puzzle in the usual ones)
+export const GENERAL_SCAN_EXAMPLE = {
+  ...GENERAL_EXAMPLE,
+  objectColors: {
+    table: '#b98552', chair: '#c48a52', bed: '#7aa3c9', cabinet: '#a8763f', tree: '#6aa84f', shrub: '#7aa65a',
+    barrel: '#a8763f', plant: ['#5c9b3a', '#c46a3a'], rowboat: '#b07a45',
+  },
+};
+
 // what an example keeps: the puzzle as Claude should write it (no app bookkeeping, portraits or chapter rules,
 // which the app adds itself)
 const KEEP = ['format', 'title', 'intro', 'note', 'lang', 'rows', 'cols', 'regionMap', 'terrainMap', 'terrainKey', 'terrainColors',
-  'terrainOccupiable', 'regions', 'unknownNames', 'synonyms', 'roles', 'rules', 'chapters', 'objects', 'suspects'];
-function exampleOf(raw) {
+  'terrainOccupiable', 'regions', 'unknownNames', 'synonyms', 'roles', 'rules', 'chapters', 'objects', 'objectColors', 'suspects'];
+function exampleOf(puzzle) {
+  const raw = foldObjectColors(puzzle);
   const out = {};
   for (const k of KEEP) if (raw[k] !== undefined) out[k] = JSON.parse(JSON.stringify(raw[k]));
   out.suspects = (out.suspects || []).map(({ portrait, portraitBox, ...s }) => s);
@@ -129,5 +141,5 @@ export async function pickExample(puzzles, chosen, { exclude = null, verified = 
       }
     }
   }
-  return { raw: GENERAL_EXAMPLE, from: 'general' };
+  return { raw: GENERAL_SCAN_EXAMPLE, from: 'general' };
 }

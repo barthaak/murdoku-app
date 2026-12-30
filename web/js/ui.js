@@ -1,7 +1,7 @@
 // Small UI helpers: modals, toasts, avatars.
 import { esc } from './board.js';
-import { avatarColor } from './art.js';
-import { t } from './i18n.js';
+import { avatarColor, missingDrawings, OBJECT_NL } from './art.js';
+import { t, getLang } from './i18n.js';
 
 // Small line icons for buttons. Text arrows and crosses (← → ✕ ↶ ↷ ↺) sit at a different height in every font
 // (Safari on iPad draws its own), so they never look centred; an SVG of 1em does, everywhere.
@@ -60,6 +60,13 @@ export function toast(text, ms = 3500) {
 export function avatarHtml(s, i, cls = '') {
   if (s.portrait) return `<img class="avatar ${cls}" src="${esc(s.portrait)}" alt="" draggable="false">`;
   return `<span class="avatar ${cls}" style="background:${avatarColor(i)}">${esc((s.name || '?')[0].toUpperCase())}</span>`;
+}
+
+// "No drawing yet for: telescope (shown as camera)", or '' when every thing in the puzzle has its own drawing
+export function missingText(p) {
+  const shown = (type) => (getLang() === 'en' ? type : OBJECT_NL[type] || type);
+  const list = missingDrawings(p).map((m) => t('noDrawingItem', m.name, m.standIn && shown(m.standIn)));
+  return list.length ? t('noDrawing', list.join(', ')) : '';
 }
 
 export function formatTime(ms) {

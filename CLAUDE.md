@@ -82,6 +82,7 @@ How to help:
   routes) · `chapter-screens.js` chapter dialogs and 📖 page · `settings-dialogs.js` settings, API key, profiles
 - `web/js/solver.js` rules, solver, uniqueness check · `explain.js` the hint engine (`nextHint`) ·
   `hint-text.js` what a hint says (its steps in words and pages)
+- `web/js/object-colors.js` a scan's colour per kind of thing ↔ the colours on the objects
 - `web/js/scan-example.js` the one worked example per scan (smallest checked puzzle of the chosen chapter, else a
   made-up general one)
 - `web/js/photo-grid.js` finds the board in a photo and straightens it (plain image processing): the close-up

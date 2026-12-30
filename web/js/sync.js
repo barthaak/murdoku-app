@@ -152,7 +152,7 @@ function clean(st) {
 }
 
 // Pure merge of two states (exported for tests).
-export function merge(a, b) {
+function merge(a, b) {
   a = clean(a);
   b = clean(b);
   const deleted = { ...a.deleted };

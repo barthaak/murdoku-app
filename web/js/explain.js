@@ -7,7 +7,9 @@
 // the solver uses as mapping: { <regionId>: <name>, '@<role>': <suspect index or array> }. Clues that need unknown
 // knowledge are left out or weakened (never made wrong); a hint can also be about the hidden information itself
 // ("who is the bandit?"), shown by trying each possibility until it runs into a dead end.
-import { evalConstraint, isRelational, usesRegionNames, resolveRegion, nameMappings, cellAt, isHiddenRole, checkPlacement, solve } from './solver.js';
+import {
+  evalConstraint, isRelational, usesRegionNames, resolveRegion, nameMappings, cellAt, isHiddenRole, checkPlacement, solve, victimOkPartial,
+} from './solver.js';
 
 const NEED_ALL = ['only', 'alone', 'company', 'emptyRow', 'emptyCol', 'emptyAreas', 'diffAreas', 'count'];
 const norm = (s) => String(s ?? '').trim().toLowerCase();
@@ -158,13 +160,6 @@ function exclusive(k) {
   if (k.type !== 'only') return null;
   if (k.test) return isRelational(k.test) ? null : k.test;
   return { type: 'on', what: k.what };
-}
-
-function victimPartialOk(p, pos) {
-  const v = p.suspects.findIndex((s) => s.victim);
-  if (v < 0 || !pos[v]) return true;
-  const reg = cellAt(p, pos[v][0], pos[v][1]).r;
-  return pos.filter((q) => q && cellAt(p, q[0], q[1]).r === reg).length <= 2;
 }
 
 // clues about one person alone are asked again and again too
@@ -990,7 +985,7 @@ function propagate(p, placed, start, M, live = []) {
         const me = rc(x);
         if (pos.some((q) => q && (q[0] === me[0] || q[1] === me[1]))) continue; // handled by 'block'
         pos[i] = me;
-        if (!victimPartialOk(p, pos)) { drop(i, x, { tech: 'victim' }); continue; }
+        if (!victimOkPartial(p, pos)) { drop(i, x, { tech: 'victim' }); continue; }
         let bad = rules[i].find((k) => (isRelational(k) ? !evalConstraint(p, k, i, pos, M) : !evalSelf(p, k, i, x, M, n, mk)));
         let owner = i;
         if (!bad)
@@ -1224,7 +1219,7 @@ function atMostOnly(k) {
 // nothing left to break once the "at least"s are out: no need to search for a clash at all
 const alwaysTrue = (k) => (k.type === 'emptyAreas' ? !k.min && k.n == null && k.max == null : k.type === 'count' ? k.n == null && k.min == null && k.max == null
   : k.type === 'all' ? kids(k).every(alwaysTrue) : k.type === 'any' ? kids(k).some(alwaysTrue) : false);
-export function ruleClash(p, placed, i, x) {
+function ruleClash(p, placed, i, x) {
   const rules = [...new Set((p.suspects[0]?.constraints || []).filter((k) => k._rule && !k._role && (k.text || k._chapter) && !alwaysTrue(atMostOnly(k))))];
   if (!rules.length) return null;
   const C = p.cols;

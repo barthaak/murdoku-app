@@ -166,7 +166,6 @@ const PATTERNS = {
   spots: (a) => `<g fill='${a}'><circle cx='7' cy='8' r='2.4'/><circle cx='22' cy='5' r='2'/><circle cx='34' cy='13' r='2.4'/><circle cx='14' cy='20' r='2'/><circle cx='27' cy='24' r='2.4'/><circle cx='6' cy='32' r='2.2'/><circle cx='19' cy='35' r='2.4'/><circle cx='35' cy='35' r='2'/></g>`,
   patches: (a) => `<path d='M0 0h13q3 5-1 8t-5 6-7 1zM22 9q5-4 8 0t7 2-1 8-9 2-7-3 2-9zM5 25q6-3 9 1t6 5-3 8H4q-4-6 1-14zM30 30q5-3 10 0v10H28q-2-6 2-10z' fill='${a}'/>`,
 };
-export const PATTERN_LIST = Object.keys(PATTERNS);
 
 // A rug is one piece, however many squares it covers: a double border runs along its outer edge only.
 // `same(dr, dc)`: does the square there belong to the same rug?
@@ -562,7 +561,7 @@ export function hasIcon(word) {
 // Canonical object types (offered in the editor and to the scanner).
 // (a rug is not an object but terrain "carpet": things can stand on it)
 // (nor are these: other drawings of a type, given as its `icon`, so that clues keep saying "a tree", "a bed")
-export const ICON_VARIANTS = ['baretree', 'hydrangea', 'berrybush', 'agave', 'falconstatue', 'jackalstatue', 'openchest', 'opensafe', 'sidecannon', 'coveredwagon', 'minecart', 'scrolls', 'furbed', 'roundtable', 'waterwheel'];
+const ICON_VARIANTS = ['baretree', 'hydrangea', 'berrybush', 'agave', 'falconstatue', 'jackalstatue', 'openchest', 'opensafe', 'sidecannon', 'coveredwagon', 'minecart', 'scrolls', 'furbed', 'roundtable', 'waterwheel'];
 export const OBJECT_TYPES = Object.keys(ICONS).filter((k) => !['pony', 'campfire', 'plate', 'carpet', ...ICON_VARIANTS].includes(k));
 
 // ---------------------------------------------------------------- ships

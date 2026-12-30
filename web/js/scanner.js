@@ -1,7 +1,6 @@
 // Photo -> puzzle JSON, using Claude's vision through the official Anthropic SDK.
 // Runs entirely in the browser/app; the API key is stored locally by the user.
 
-import { normalizePuzzle } from './model.js';
 import { scanCheckAsync } from './analysis.js';
 import { OBJECT_TYPES, TERRAIN_LIST } from './art.js';
 import { TABLE_ITEMS } from './table-items.js';

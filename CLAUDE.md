@@ -76,8 +76,12 @@ How to help:
 
 ## Code map
 
-- `web/js/app.js` screens and navigation · `game.js` the play screen · `editor.js` puzzle editor
-- `web/js/solver.js` rules, solver, uniqueness check · `explain.js` the hint engine (`nextHint`)
+- `web/js/app.js` start-up, which screen is shown, what a sync refreshes · `state.js` settings, puzzles and chapters
+  that every screen shares · `nav.js` going from screen to screen
+- `web/js/home.js` home screen · `game.js` play screen · `editor.js` puzzle editor · `scan-screen.js` scanning (both
+  routes) · `chapter-screens.js` chapter dialogs and 📖 page · `settings-dialogs.js` settings, API key, profiles
+- `web/js/solver.js` rules, solver, uniqueness check · `explain.js` the hint engine (`nextHint`) ·
+  `hint-text.js` what a hint says (its steps in words and pages)
 - `web/js/scan-example.js` the one worked example per scan (smallest checked puzzle of the chosen chapter, else a
   made-up general one)
 - `web/js/photo-grid.js` finds the board in a photo and straightens it (plain image processing): the close-up

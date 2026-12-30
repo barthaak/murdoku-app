@@ -109,7 +109,7 @@ const SIDE_POINTS = 33;
 // curves. Returns { corners, top, right, bottom, left }: corners [top-left, top-right, bottom-right, bottom-left] and
 // each side as points from corner to corner (top and bottom left→right, left and right top→bottom), in the photo's
 // pixels. Null when there is no board.
-export function findBoard(img) {
+function findBoard(img) {
   const { w, h, g, s } = grayScaled(img, 1000);
   const mean = localMean(g, w, h, Math.round(Math.max(w, h) / 40));
   const dark = new Uint8Array(w * h);
@@ -210,7 +210,7 @@ function along(side, k) {
 
 // The board cut out of the photo and straightened along its (curved) sides, at most `maxSide` px, never enlarged.
 // RGBA { width, height, data }.
-export function straighten(img, outline, maxSide = 1600) {
+function straighten(img, outline, maxSide = 1600) {
   const { top, right, bottom, left } = outline;
   const plen = (side) => side.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - side[i][0], p[1] - side[i][1]), 0);
   const bw = (plen(top) + plen(bottom)) / 2, bh = (plen(left) + plen(right)) / 2;

@@ -18,6 +18,12 @@ export function setBookChapters(data) {
 // the book's general rules (goal, basic rules, glossary, objects) for the player, or null
 export const generalRules = (lang) => (BOOK.general ? BOOK.general[lang] || BOOK.general.nl || Object.values(BOOK.general)[0] : null);
 
+// the list without doubles (rules and roles are objects: compared by what is in them)
+export function uniqueItems(list) {
+  const seen = new Set();
+  return list.filter((x) => { const k = JSON.stringify(x); return !seen.has(k) && seen.add(k); });
+}
+
 // Chapter list for the app: the book's ones (unless the user replaced one with an own scan) + scanned ones.
 // A stored record of a built-in chapter with a title replaces it (rescanned); one with only {id, off} switches it off.
 export function allChapters(userChapters = []) {
@@ -34,16 +40,15 @@ export function allChapters(userChapters = []) {
     if (!from.length) return c;
     const all = [...from, c];
     const cat = (k) => all.flatMap((x) => x[k] || []);
-    const uniq = (arr) => { const seen = new Set(); return arr.filter((x) => { const k = JSON.stringify(x); return !seen.has(k) && seen.add(k); }); };
     return {
       ...c,
       ruleName: c.ruleName || from.map((x) => x.ruleName).filter(Boolean).join(' + '),
-      summary: uniq(cat('summary')),
-      occupiable: uniq(cat('occupiable')),
-      notOccupiable: uniq(cat('notOccupiable')),
-      rules: uniq(cat('rules')),
-      roles: uniq(cat('roles')),
-      marks: uniq(cat('marks')),
+      summary: uniqueItems(cat('summary')),
+      occupiable: uniqueItems(cat('occupiable')),
+      notOccupiable: uniqueItems(cat('notOccupiable')),
+      rules: uniqueItems(cat('rules')),
+      roles: uniqueItems(cat('roles')),
+      marks: uniqueItems(cat('marks')),
       cues: [c.cues, ...from.map((x) => x.cues ? `Like chapter "${x.title}": ${x.cues}` : '')].filter(Boolean).join(' '),
       guide: all.map((x) => x.guide).filter(Boolean).join(' '),
     };

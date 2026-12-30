@@ -12,7 +12,7 @@ const WALL = 2;
 const n2 = (v) => Math.round(v * 100) / 100;
 
 // The same drawing as buildBoard(…, { small: true }) makes, as one SVG text (always the same text for the same puzzle).
-export function boardSvg(p) {
+function boardSvg(p) {
   const s = (SIZE - 2 * EDGE) / Math.max(p.rows, p.cols); // side of a square
   const W = n2(p.cols * s + 2 * EDGE);
   const H = n2(p.rows * s + 2 * EDGE);

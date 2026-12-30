@@ -358,11 +358,16 @@ Web-build (kopie + zip buiten de repo): `.\scripts\build-web.ps1`.
 ```
 web/                    de app (statische bestanden, geen build-stap)
   index.html, css/, icons/, manifest.webmanifest, sw.js (offline werken)
-  js/app.js             schermen en navigatie
+  js/app.js             opstarten en welk scherm er staat
+  js/home.js            beginscherm
   js/game.js            speelscherm (bediening zoals murdoku.com)
   js/solver.js          regels en oplosser (precies één oplossing, indienen)
-  js/explain.js         de hints
+  js/explain.js         de hints bedenken
+  js/hint-text.js       de hints in woorden
   js/editor.js          puzzel-editor, ook voor de correctie na een scan
+  js/scan-screen.js     scherm om te scannen
+  js/chapter-screens.js hoofdstukken kiezen, maken en bekijken
+  js/settings-dialogs.js instellingen, API-sleutel en profielen
   js/scanner.js         foto -> puzzel-JSON (Claude vision, via de API of de Claude-app)
   js/photo-grid.js      zoekt het bord in een foto en trekt het recht
   js/scan-example.js    het ene voorbeeld dat bij een scan meegaat
@@ -370,7 +375,7 @@ web/                    de app (statische bestanden, geen build-stap)
   js/sync.js            synchroniseren met de gist
   js/chapters.js        hoofdstukregels (de gegevens zelf staan bij de puzzels)
   js/i18n.js            alle teksten, Nederlands en Engels
-  js/model.js, board.js, thumbs.js, art.js, ui.js, tutorial.js, …
+  js/state.js, nav.js, model.js, board.js, thumbs.js, art.js, ui.js, tutorial.js, …
   puzzles/              niet in de repo: de puzzels uit de puzzelrepo (zie scripts/puzzles.mjs)
 functions/api/gh/       Cloudflare-functie: synchroniseren via de site, met het token als geheim
 docs/

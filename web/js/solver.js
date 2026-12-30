@@ -800,7 +800,6 @@ function solveInner(p, limit, until = 0) {
   const n = p.suspects.length;
   const solutions = [];
   const mappings = nameMappings(p);
-  const M = mappings.length;
   const occCells = [];
   for (let r = 0; r < p.rows; r++)
     for (let c = 0; c < p.cols; c++) if (p.cells[r][c].occ) occCells.push([r, c]);
@@ -1118,7 +1117,7 @@ function solveInner(p, limit, until = 0) {
 }
 
 // With partial placements, the victim's region may not already hold more than 2 people.
-function victimOkPartial(p, pos) {
+export function victimOkPartial(p, pos) {
   const v = p.suspects.findIndex((s) => s.victim);
   if (v < 0 || !pos[v]) return true;
   const reg = cellAt(p, pos[v][0], pos[v][1]).r;

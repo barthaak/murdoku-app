@@ -80,7 +80,7 @@ export const GENERAL_EXAMPLE = {
 // which the app adds itself)
 const KEEP = ['format', 'title', 'intro', 'note', 'lang', 'rows', 'cols', 'regionMap', 'terrainMap', 'terrainKey', 'terrainColors',
   'terrainOccupiable', 'regions', 'unknownNames', 'synonyms', 'roles', 'rules', 'chapters', 'objects', 'suspects'];
-export function exampleOf(raw) {
+function exampleOf(raw) {
   const out = {};
   for (const k of KEEP) if (raw[k] !== undefined) out[k] = JSON.parse(JSON.stringify(raw[k]));
   out.suspects = (out.suspects || []).map(({ portrait, portraitBox, ...s }) => s);

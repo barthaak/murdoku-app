@@ -1,8 +1,8 @@
 // Puzzle editor: correct a scanned puzzle (areas, terrain, objects, suspects, rules) and verify it has one solution.
-import { normalizePuzzle, compactPuzzle, carpetsToTerrain } from './model.js';
+import { normalizePuzzle, carpetsToTerrain } from './model.js';
 import { buildBoard, esc, seatIcons, pieceHtml, markSquares, doorSide } from './board.js';
 import { checkAsync, cancelCheck } from './analysis.js';
-import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, isColor, spansSquares, isWindow, isDoorway } from './art.js';
+import { TERRAIN_LIST, OBJECT_TYPES, OBJECT_NL, objectIcon, terrainStyle, terrainLabel, terrainKind, terrainDefaultColor, spansSquares, isWindow, isDoorway } from './art.js';
 import { t, getLang } from './i18n.js';
 import { h, toast, downloadText, avatarHtml, ic } from './ui.js';
 import { loadScanImages } from './storage.js';

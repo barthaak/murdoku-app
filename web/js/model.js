@@ -140,7 +140,7 @@ export function compactPuzzle(p) {
   return JSON.parse(JSON.stringify(out));
 }
 
-function regionCells(p, id) {
+export function regionCells(p, id) {
   const out = [];
   for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) if (p.cells[r][c].r === id) out.push([r, c]);
   return out;

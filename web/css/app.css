@@ -196,9 +196,6 @@ body.dark .tool.active small { color: #1b1b1baa; }
 .tool.eraser .fill { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #e05a47; }
 .tool.eraser.holding .fill { width: 100%; transition: width .9s linear; }
 .spacer { flex: 1; }
-.minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
-.mini { display: grid; place-items: center; height: 2.4rem; border: 2px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); padding: 0; font: inherit; font-weight: 800; line-height: 1; cursor: pointer; }
-.mini:active { transform: translateY(1px); box-shadow: none; }
 
 /* ---------- board ---------- */
 .board { position: relative; width: 100%; aspect-ratio: var(--cols) / var(--rows); border: 5px solid var(--wallc); background: #000; box-shadow: 10px 10px 0 #0003; user-select: none; touch-action: pan-y pinch-zoom; }
@@ -463,8 +460,6 @@ details.help pre { white-space: pre-wrap; font-size: .75em; }
   .g-tools { align-items: center; }
   .g-tools .tool { align-self: stretch; }
   .g-tools .tool.submit { flex: 1 1 6.5rem; min-width: 0; flex-direction: row; min-height: 2.6rem; font-size: .9em; align-self: center; }
-  .g-tools .minis { flex: 0 0 auto; display: flex; gap: .3rem; }
-  .g-tools .mini { width: 2.6rem; height: 2.6rem; }
   /* the story comes after the suspects, so board and suspects sit right below each other */
   .g-note { order: 3; padding: .2rem 1rem .6rem; margin: 0 auto; color: var(--ink); opacity: .8; }
   .editor { display: flex; flex-direction: column; height: auto; min-height: 100dvh; }

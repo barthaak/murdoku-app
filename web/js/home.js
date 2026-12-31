@@ -187,7 +187,7 @@ export function showHome() {
     const p = normalizePuzzle(raw);
     const c = h(`<div class="pcard ${solved ? 'done' : busy ? 'busy' : ''}" data-id="${esc(raw.id)}">
       <div class="pcard-frame"><div class="pcard-board"></div>${solved ? `<span class="pcard-stamp" title="${t('solved')}">✔</span>` : busy ? `<span class="pcard-ribbon">✏️ ${t('inProgress')}</span>` : ''}<span class="pcard-check">✓</span></div>
-      <div class="pcard-info"><b>${esc(raw.title || raw.id)}</b>
+      <div class="pcard-info"><b style="--word:${Math.max(...String(raw.title || raw.id).split(/[\s-]+/).map((w) => w.length))}">${esc(raw.title || raw.id)}</b>
         <span class="tags"><span class="tag">${p.rows}×${p.cols}</span>
         ${solved ? `<span class="tag ok">✔ ${t('solved')}${prog.elapsed ? ` · ${formatTime(prog.elapsed)}` : ''}</span>` : busy ? `<span class="tag busy">${t('inProgress')}</span>` : ''}</span>
       </div>

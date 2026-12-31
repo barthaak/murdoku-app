@@ -120,7 +120,10 @@ textarea.bad { border-color: #d33; background: #fff0f0; }
 .pcard .board, .board-pic { width: min(100%, calc(100% * var(--cols) / var(--rows))); }
 .board-pic { display: block; aspect-ratio: var(--cols) / var(--rows); margin: auto; pointer-events: none; }
 .board-pic:not([src]) { background: #8882; border-radius: 6px; } /* its place, until the picture is there */
-.pcard-info { display: flex; flex-direction: column; gap: .3rem; flex: 1; }
+.pcard-info { display: flex; flex-direction: column; gap: .3rem; flex: 1; container-type: inline-size; }
+/* a title always stays inside its card: smaller when its longest word (--word letters) is too wide, and broken off when even that doesn't fit */
+.pcard-info b { font-size: clamp(.7rem, calc(100cqi / (var(--word, 1) * .53)), 1em); overflow-wrap: anywhere; }
+.folder .f-name, .modal-head h3, .g-title { overflow-wrap: anywhere; min-width: 0; }
 .tags { display: flex; gap: .3rem; flex-wrap: wrap; }
 .tag { font-size: .75em; font-weight: 700; text-transform: uppercase; border: 1.5px solid #7aa0d8; color: #3d6db3; border-radius: 6px; padding: .05em .45em; background: #eef4ff; }
 .tag.ok { border-color: #3a9d5d; color: #2c7a47; background: #eaf7ef; }
@@ -655,7 +658,7 @@ body.dark .g-hint .hcount { color: #e8b04a; }
   .h-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .folder > .h-grid { padding: .6rem; }
   .h-grid .pcard { padding: .5rem; gap: .4rem; }
-  .h-grid .pcard-info b { font-size: .9em; }
+  .h-grid .pcard-info b { font-size: clamp(.7rem, calc(100cqi / (var(--word, 1) * .53)), .9em); }
   .h-grid .pcard .tags .tag:not(.ok):not(.busy) { display: none; }
   .h-grid .pcard-actions { gap: .25rem; }
   .h-grid .pcard-actions .btn { padding: .3em .2em; font-size: .85em; }

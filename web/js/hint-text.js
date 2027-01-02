@@ -206,7 +206,10 @@ export function hintTexts(p, progress) {
       const { tr, rest } = l[0];
       if (tr.rule) return ruleWhy(who, sq(tr.cell), tr.rule);
       if (l.length === 1) return `${t('hNotHereTry', who, atOf(tr))}<ul class="story"><li>${story(tr)}</li></ul>`;
-      const taken = l.some((x) => x.tr.dead.steps.length > x.rest.length) ? ` ${t('hSameTaken', nameOf(tr.dead.j), who)}` : '';
+      const blocked = l.some((x) => x.tr.dead.steps.length > x.rest.length);
+      const must = mustText(rest, tr.dead.j, blocked ? h.i : null);
+      if (must) return `${t('hNotHereAny', who, manySqs(l.flatMap((x) => x.tr.also || [x.tr.cell])))}<ul class="story">${must.lead.map((x) => `<li>${x};</li>`).join('')}<li><b>${must.end}</b></li></ul>`;
+      const taken = blocked ? ` ${t('hSameTaken', nameOf(tr.dead.j), who)}` : '';
       return `${t('hNotHereAny', who, manySqs(l.flatMap((x) => x.tr.also || [x.tr.cell])))}<ul class="story"><li>${t('hSameWhy', nameOf(tr.dead.j), reasons(rest, tr.dead.j))}${taken}</li></ul>`;
     });
   }
@@ -265,9 +268,12 @@ export function hintTexts(p, progress) {
       return steps.filter((st) => st.tech !== 'full' || st.over);
     };
     const end = tr.dead ? tr.dead.steps || [] : tr.steps;
+    const shared = sharedOf(tr);
+    const outer = shareTold;
+    shareTold = new Map(outer);
     for (const c of tr.chain) {
       const rest = full(c.steps);
-      if (!rest.length) continue;
+      if (!rest.length || tellShared({ ...c, steps: rest }, shared, lines)) continue;
       if (rest.length === 1 && rest[0].tech === 'needed') { lines.push(neededLine(rest[0], c.j, c.narrow ? c.left : [c.cell])); continue; }
       const own = c.narrow ? c.out.filter(([r, k]) => rest.some((st) => st.cells?.some((q) => q[0] === r && q[1] === k))) : null;
       lines.push(c.narrow ? narrowLine({ ...c, steps: rest, out: own.length ? own : c.out }, [c.j]) : t('hThen', nameOf(c.j), sq(c.cell), reasons(rest, c.j)));
@@ -280,13 +286,12 @@ export function hintTexts(p, progress) {
       // (the last line as in any other story, without what was said above)
       const strip = (steps) => (steps || []).filter((st) => st.tech !== 'full' || st.over);
       const d = { ...tr.dead, steps: strip(tr.dead.steps), ...(tr.dead.per ? { per: tr.dead.per.map((x) => ({ ...x, steps: strip(x.steps) })) } : {}) };
-      const last = document.createElement('div');
-      last.innerHTML = story({ hyp: { i: h.i, cell: h.out[0].slice(1) }, chain: [], dead: d });
-      lines.push(last.querySelector('li').innerHTML);
+      lines.push(...storyParts({ hyp: { i: h.i, cell: h.out[0].slice(1) }, chain: [], dead: d }).lines);
     } else {
       const rest = full(end);
       for (const st of rest) lines.push(st.tech === 'needed' ? neededLine(st, h.i, tr.left) : t(h.whole ? 'hAllLess' : 'hGenLess', nameOf(h.i), st.cells.length <= 4 ? sqs(st.cells) : t('hSquaresN', st.cells.length), reasons([st], h.i)));
     }
+    shareTold = outer;
     return lines.map((x) => { const s = x.trim().replace(/[;.]\s*((?:<\/[^>]+>)*)$/, '$1'); return `${s.replace(/^((?:<[^>]+>|\s)*)(.)/, (m, tags, c) => tags + c.toUpperCase())}.`; });
   }
   // (nothing noted for them: nothing to cross off, but good to know)
@@ -402,15 +407,15 @@ export function hintTexts(p, progress) {
     const who = none ? t('hNobody') : names(js);
     const many = js.length > 1 && !none;
     const why = reasons(c.steps, c.j);
-    if (c.left.length && c.left.length <= 3) return t('hThenOnlyMore', who, joinWith(c.left.map(sq), 'or'), why, many);
+    if (c.left.length && c.left.length <= 3) return t('hThenOnlyMore', who, sqs(c.left), why, many);
     if (c.out.length > 3) return t('hThenNotN', who, c.out.length, why);
     const per = new Map();
     for (const cell of c.out) {
       const w = reasons(c.steps.filter((st) => st.cells?.some(([r, k]) => r === cell[0] && k === cell[1])), c.j);
       per.set(w, [...(per.get(w) || []), cell]);
     }
-    if (per.size < 2) return t('hThenNot', who, joinWith(c.out.map(sq), 'or'), why, many);
-    return t('hThenNot', who, [...per].map(([w, cells]) => joinWith(cells.map(sq), 'or') + (w ? ` (${w})` : '')).join(t('hOrNot')), '', many);
+    if (per.size < 2) return t('hThenNot', who, sqs(c.out), why, many);
+    return t('hThenNot', who, [...per].map(([w, cells]) => sqs(cells) + (w ? ` (${w})` : '')).join(t('hOrNot')), '', many);
   }
   // "Suppose X stands on ... (or: suppose the bandit is ...): then Y can only go to ..., then Z has nowhere left"
   function story(tr) {
@@ -497,11 +502,52 @@ export function hintTexts(p, progress) {
     }
     return pageCache.get(h);
   }
+  // Reasons that take whole rows or columns for a few people ("the quay has two rows, and those are for Conrad and Don")
+  // often return for one person after the other in a story: then they are told once, and named in short after that.
+  let shareTold = new Map();
+  const shareKey = (st) => (st.tech === 'fillup' && !st.over ? `f${st.reg}/${st.least}/${st.who.join()}` : st.tech === 'groupRows' || st.tech === 'groupCols' ? `${st.tech}${st.lines.join()}/${st.group.join()}` : null);
+  const axesOf = (st) => (st.both || [st]).map((s) => s.axis);
+  const isTold = (st) => { const g = shareTold.get(shareKey(st)); return !!g && (st.tech !== 'fillup' || axesOf(st).every((a) => g.steps.some((s) => s.axis === a && String(s.lines) === String((st.both || [st]).find((x) => x.axis === a).lines)))); };
+  function sharedOf(tr) {
+    const all = new Map();
+    for (const c of tr.chain || []) for (const k of new Set((c.steps || []).map(shareKey))) {
+      if (!k) continue;
+      const g = all.get(k) || { n: 0, r: c.r, steps: [] };
+      g.n++;
+      // (only what holds by then: a reason about columns may follow later than the one about rows)
+      if (c.r === g.r) for (const st of c.steps) if (shareKey(st) === k && !g.steps.some((s) => s.axis === st.axis)) g.steps.push(st);
+      all.set(k, g);
+    }
+    for (const st of [...(tr.dead?.steps || []), ...(tr.dead?.per || []).flatMap((x) => x.steps || []), ...(tr.steps || [])]) if (all.has(shareKey(st))) all.get(shareKey(st)).n++;
+    for (const [k, g] of all) if (g.n < 2) all.delete(k);
+    return all;
+  }
+  // A reason that returns in several lines: a line of its own the first time, with the few squares it leaves somebody at
+  // once. True when that says all there is to say about this step of the story.
+  function tellShared(c, shared, lines) {
+    for (const k of new Set((c.steps || []).map(shareKey))) {
+      if (!k || !shared.has(k) || shareTold.has(k)) continue;
+      const g = { ...shared.get(k), at: lines.length, lines, round: c.r };
+      lines.push(t('hShared', reasons(g.steps, c.j)));
+      shareTold.set(k, g);
+    }
+    const keys = new Set((c.steps || []).map(shareKey));
+    const g = c.narrow && keys.size === 1 && c.steps.every(isTold) && shareTold.get([...keys][0]);
+    if (!g || g.lines !== lines || g.round !== c.r) return false;
+    if (c.left.length && c.left.length <= 3) lines[g.at] = `${lines[g.at].replace(/;$/, '.')} ${t('hSharedLeft', nameOf(c.j), sqs(c.left))}`;
+    return true; // (nobody else can be there: only worth a word when few squares are left)
+  }
   function storyParts(tr) {
     // (narrow: a person who isn't placed yet but loses squares that a later step needs)
     const lines = [];
     const same = new Map(); // (several people who lose the same squares for the same reason, right after each other: one line)
+    const shared = sharedOf(tr);
+    const outer = shareTold; // (a case of a split: what was told before it still holds)
+    shareTold = new Map(outer);
     for (const c of tr.chain) {
+      const n = lines.length;
+      if (tellShared(c, shared, lines)) { same.clear(); continue; }
+      if (lines.length > n) same.clear();
       if (!c.narrow) { lines.push(t('hThen', nameOf(c.j), sq(c.cell), reasons(c.steps, c.j))); same.clear(); continue; }
       const text = (js) => narrowLine(c, js);
       const k = text([]);
@@ -537,10 +583,12 @@ export function hintTexts(p, progress) {
       lines.push(`<b>${t('hLineEmpty', t(axis ? 'colWord' : 'rowWord', line + 1), names(tr.dead.per.map((x) => x.j)), tr.dead.per.length > 1, parts.join('; '))}</b>`);
     } else if (tr.dead) {
       const each = tr.dead.had.length <= 3 ? nowhereEach(tr, tr.dead) : null;
-      const had = tr.dead.had.length <= 3 ? joinWith(tr.dead.had.map(sq), 'or') : null;
+      const had = tr.dead.had.length <= 3 ? sqs(tr.dead.had) : null;
       const why = reasons(tr.dead.steps, tr.dead.j);
       const fit = tr.dead.fit;
-      if (tr.dead.j === tr.hyp?.i && !fit && why) lines.push(`<b>${t('hSelfStuck', why)}</b>`);
+      const must = mustText(tr.dead.steps, tr.dead.j);
+      if (must) lines.push(...must.lead.map((x) => `${x};`), `<b>${must.end}</b>`);
+      else if (tr.dead.j === tr.hyp?.i && !fit && why) lines.push(`<b>${t('hSelfStuck', why)}</b>`);
       else if (fit) {
         const ls = sortLines(fit.lines);
         lines.push(`<b>${t('hFitBlocked', nameOf(tr.dead.j), nameOf(fit.owner), nameOf(fit.about), joinWith(ls.map(lineWord), 'or'), takenText(ls))}</b>`);
@@ -595,7 +643,7 @@ export function hintTexts(p, progress) {
         const f = factOf(tr.branch.key);
         lines.push(`${t('hEitherFact', factQuestion(f, tr.branch.cases.map((c) => c.hyp.value)))}${sub}`);
       } else if (tr.branch.cases.length <= 2) {
-        lines.push(`${t('hEither', nameOf(tr.branch.j), joinWith(tr.branch.cases.map((c) => sq(c.cell)), 'or'), tr.branch.cases.length)}${sub}`);
+        lines.push(`${t('hEither', nameOf(tr.branch.j), sqs(tr.branch.cases.map((c) => c.cell)), tr.branch.cases.length)}${sub}`);
       } else {
         // many squares: one short line each (where it ends), the full reasoning folded away behind it
         const folded = tr.branch.cases.map((c) => `<li><details class="hcase"><summary><b>${sq(c.cell)}</b>: ${outcome(c)}</summary>${story(c)}</details></li>`).join('');
@@ -608,8 +656,26 @@ export function hintTexts(p, progress) {
     // people the story takes as standing fixed while the player hasn't placed them: why they stand there, first
     const pre = (tr.pre || []).map((v) => (v.steps.length ? t('hMustWhy', nameOf(v.j), sq(v.cell), reasons(v.steps, v.j))
       : t(v.from === 'earlier' ? 'hMustEarlier' : mustClue(v.j), nameOf(v.j), sq(v.cell))));
+    shareTold = outer;
     const first = pre.length ? `${t('hKnowFirst')}<ul>${pre.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
     return { first, head, lines };
+  }
+  // "someone must be in the freezer aisle, and only Val still can; so Val would have to be there, but that can't be: ..."
+  // (`by`: whose row or column takes the other squares there, when that isn't in the steps)
+  function mustText(steps, j, by) {
+    const heads = steps.filter((s) => s.head);
+    if (!heads.length) return null;
+    const rest = steps.filter((s) => !s.head);
+    // (a row or the victim's area: that nobody else can go there fits behind it; what the page demands is a line of its own)
+    const lead = heads.filter((s) => s.tech === 'demand');
+    const does = heads.map((s) => (s.tech === 'demand' ? demandWhat(s) : t('dIn', s.tech === 'murderer' ? regName(s.reg) : t(s.tech === 'rowNeed' ? 'rowWord' : 'colWord', s.line + 1))));
+    const where = joinWith(getLang() === 'nl' ? does.map((x, q) => (q < does.length - 1 ? x.replace(/ staan$/, '') : x)) : does, 'and');
+    const lines = heads.filter((s) => s.tech !== 'demand');
+    const nobody = lines.length ? t(lines.every((s) => s.tech === 'murderer') ? 'rOnlyMate' : 'rOnlyThere', lines.find((s) => s.tight) ? tightText(lines.find((s) => s.tight).tight) : '') : '';
+    const only = heads.some((s) => s.tech === 'demand' && s.test.type === 'in' && s.who.length === 1); // (nobody else can be there at all)
+    const why = rest.map((s) => (s.tech === 'victimMate' ? t(only ? 'rMustAlone' : 'rMustMate', nameOf(j)) : reasons([s], j))).filter(Boolean);
+    if (by != null) why.push(t('rMustTaken', nameOf(by)));
+    return { lead: lead.map((s) => reasons([s], j)), end: t('hMustDead', nameOf(j), where, why.join('; '), nobody, lead.length > 0) };
   }
   // "Giselle has nowhere left": per square its own reason ("lies in Fabian's column", "Hank has to stand there"),
   // where each reason is about one square; null when that can't be told square by square
@@ -763,6 +829,12 @@ export function hintTexts(p, progress) {
     }
     return out;
   };
+  // (two others needed, and per square another row or column that is too small for them: once, "in a single row or column")
+  const mergeFews = (steps) => {
+    const key = (st) => (st.tech === 'support' && st.few && !st.asides?.length ? `${st.owner}/${st.ci}/${st.few.need}` : null);
+    const same = (st) => steps.filter((x) => key(x) === key(st));
+    return steps.filter((st) => !key(st) || same(st)[0] === st).map((st) => (key(st) && same(st).length > 1 ? { ...st, few: { ...st.few, any: true }, cells: same(st).flatMap((x) => x.cells) } : st));
+  };
   const fillWhy = (st) => {
     if (fillShort) return t('rFillShort', st.lines.length, fillLines(st), fillRoom(st), !!st.over);
     const there = [...st.who.map(nameOf), ...(st.extra ? [t(st.extraRole ? 'rFullRole' : 'rFullOther', st.extra, st.extraRole ? roleOf(st.extraRole) : '')] : [])];
@@ -779,7 +851,10 @@ export function hintTexts(p, progress) {
       const how = st.own ? [t('rDemandOwn', joinWith(sortLines(st.own).map(lineWord), 'and'), st.own.length > 1), ...(st.taken?.length && st.taken.length <= 4 ? [takenText(st.taken)] : [])] : [];
       return `${need}, ${st.who.length <= 3 ? t('rDemandFew', names(st.who), st.who.length > 1) : t('rDemandThen', nameOf(j), st.min)}${how.length ? `: ${how.join(` ${t('and')} `)}` : ''}`;
     }
-    const why = st.taken.length && st.taken.length <= 4 ? [takenText(st.taken)] : [];
+    // ("Ayla and Beckie could only do that in row 6, and that is taken by Emilio")
+    const could = (st.could || []).filter((q) => !st.who.includes(q));
+    const why = st.taken.length && st.taken.length <= 4 ? [could.length && could.length <= 3 && !st.asides?.some((a) => a.j !== j)
+      ? t('rDemandCould', names(could), joinWith(sortLines(st.taken).map(lineWord), 'or'), takenText(st.taken), could.length > 1) : takenText(st.taken)] : [];
     // the people who could have done it, together when the reason is the same
     const groups = new Map();
     for (const a of st.asides || []) {
@@ -814,7 +889,16 @@ export function hintTexts(p, progress) {
       last.push(t('rLinesNeed', nameOf(j), t(tech === 'rowNeed' ? 'rowsWord' : 'colsWord'), lines.join(` ${t('and')} `)));
       steps = steps.filter((st) => st.tech !== tech);
     }
-    steps = mergeFills(steps);
+    steps = mergeFews(mergeFills(steps));
+    // (rows and columns that the story already said are for others: in short, all together)
+    const gone = steps.filter(isTold);
+    if (gone.length) {
+      const no = [new Set(), new Set()];
+      for (const st of gone) for (const s of st.both || [st]) for (const x of s.lines) no[st.tech === 'fillup' ? s.axis : st.tech === 'groupCols' ? 1 : 0].add(x + 1);
+      const said = [0, 1].filter((a) => no[a].size).map((a) => t(a ? 'hColsN' : 'hRowsN', joinWith([...no[a]].sort((x, y) => x - y), 'and')));
+      last.push(t('rLinesGone', joinWith(said, 'and')));
+      steps = steps.filter((st) => !isTold(st));
+    }
     for (const st of steps) {
       let r = '';
       switch (st.tech) {

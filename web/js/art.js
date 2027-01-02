@@ -618,6 +618,7 @@ export function avatarColor(i) {
 
 // Dutch names of the object types (editor labels).
 export const OBJECT_NL = {
+  carpet: 'tapijt', bookcase: 'boekenkast', gold: 'goud', cart: 'kar', monkey: 'aap', ra: 'beeld van Ra', anubis: 'beeld van Anubis', bush: 'struik', blood: 'bloedvlek', lava: 'lava', rack: 'rek', sabretooth: 'sabeltandtijger', mammoth: 'mammoet', block: 'blok', house: 'huis',
   tree: 'boom', pine: 'spar', baretree: 'kale boom', hydrangea: 'hortensia', reed: 'riet', papyrus: 'papyrus', scrolls: 'papyrusrollen', falconstatue: 'valkenbeeld', jackalstatue: 'jakhalsbeeld', openchest: 'open schatkist', opensafe: 'open kluis', sidecannon: 'kanon (zijkant)', ox: 'os', coveredwagon: 'huifkar', roundtable: 'ronde tafel', furbed: 'bed met vacht', berrybush: 'bessenstruik', agave: 'agave', minecart: 'mijnkarretje', tub: 'kuip', waterwheel: 'waterrad', palm: 'palm', shrub: 'struik', plant: 'plant', flower: 'bloem', cactus: 'cactus', rock: 'rots', log: 'boomstam', hay: 'hooi',
   shark: 'haai', fish: 'vis', horse: 'paard', donkey: 'ezel', bison: 'bizon', cow: 'koe', sheep: 'schaap', pig: 'varken', chicken: 'kip', dog: 'hond', cat: 'kat',
   chest: 'kist', safe: 'kluis', dynamite: 'dynamiet', register: 'kassa', counter: 'toonbank', box: 'doos', barrel: 'ton', basket: 'mand', bag: 'zak', bucket: 'emmer', bowl: 'schaal', pot: 'pan',

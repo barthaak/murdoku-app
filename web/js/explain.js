@@ -927,6 +927,7 @@ function propagate(p, placed, start, M, live = []) {
         const taken = [];
         const lost = [];
         const spots = [];
+        const could = []; // (who could have used the taken squares)
         for (let x = 0; x < p.rows * C; x++) {
           const b = rc(x);
           if (!cellAt(p, ...b).occ || !p.suspects.some((s, j) => does(j, x))) continue;
@@ -935,11 +936,12 @@ function propagate(p, placed, start, M, live = []) {
           if (by >= 0) {
             const axis = fixed[by][1] === b[1] ? 1 : 0;
             if (!taken.some((l) => l.axis === axis && l.line === b[axis])) taken.push({ axis, line: b[axis], by });
+            for (let j = 0; j < n; j++) if (j !== by && !placed[j] && !could.includes(j) && initial[j].has(x) && does(j, x)) could.push(j);
             continue;
           }
           for (let j = 0; j < n; j++) if (!placed[j] && initial[j].has(x) && !prev[j].has(x)) lost.push([j, x]);
         }
-        told = { taken, lost, spots };
+        told = { taken, lost, spots, could };
         return told;
       };
       if (who.length < min) { demandDead = { ...demands[d], d, ...tell() }; break; }
@@ -1020,7 +1022,7 @@ function propagate(p, placed, start, M, live = []) {
       if (regs.size === 1) {
         const reg = [...regs][0];
         const mates = p.suspects.map((s, j) => j).filter((j) => j !== v && canJoin(j, reg, null));
-        if (mates.length === 1) for (const y of prev[mates[0]]) if (cellAt(p, ...rc(y)).r !== reg) drop(mates[0], y, { tech: 'murderer' });
+        if (mates.length === 1) for (const y of prev[mates[0]]) if (cellAt(p, ...rc(y)).r !== reg) drop(mates[0], y, { tech: 'murderer', reg });
       }
     }
 
@@ -2127,6 +2129,8 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (Array.isArray(o)) { o.forEach(look); return; }
       const at = o.tech === 'rowNeed' || o.tech === 'colNeed' ? [o.tech === 'colNeed' ? 1 : 0, o.line] : o.per && o.line ? [o.line.axis, o.line.line] : null;
       if (at && !seen.has(at.join())) { seen.add(at.join()); claims.push({ skip: [], at, fits: line(...at) }); }
+      // ("somebody must be in the freezer aisle, and only Val still can")
+      if (o.head && o.tech === 'demand' && !seen.has(`d${o.d}`)) { seen.add(`d${o.d}`); claims.push({ skip: [...o.who, ...(o.could || [])], fits: (j, x) => evalSelf(p, o.test, j, x, M, p.suspects.length) }); }
       for (const [k, v] of Object.entries(o)) if (k !== 'parts') look(v);
     };
     look(h);
@@ -3113,6 +3117,29 @@ function helperSplits(p, now, M) {
   return out.sort((a, b) => a.by.length - b.by.length);
 }
 
+// Somebody with nowhere left who HAD to be somewhere ("someone must be in the freezer aisle, and only Val still can"):
+// then only the squares there matter, and why those are out as well. What rules out the others is left out of the story.
+// { heads: the eliminations that say where they must be, rest: those of the squares there }, or null.
+function mustPath(p, M, list, j, rc) {
+  const keyOf = (w) => (w.tech === 'demand' && w.must ? `d${w.d}` : w.tech === 'rowNeed' || w.tech === 'colNeed' ? w.tech + w.line : w.tech === 'murderer' ? 'm' : null);
+  const inside = (w, x) => (w.tech === 'demand' ? evalSelf(p, w.test, j, x, M, p.suspects.length)
+    : w.tech === 'murderer' ? cellAt(p, ...rc(x)).r === w.reg : rc(x)[w.tech === 'rowNeed' ? 0 : 1] === w.line);
+  let best = null;
+  for (const first of new Map(list.filter(keyOf).map((w) => [keyOf(w), w])).values()) {
+    const heads = [first];
+    let rest;
+    for (;;) {
+      rest = list.filter((w) => heads.every((h) => inside(h, w.cell)));
+      const next = rest.find((w) => keyOf(w) && !heads.some((h) => keyOf(h) === keyOf(w)));
+      if (!next) break;
+      heads.push(next);
+    }
+    const size = 2 * heads.length + new Set(rest.map((w) => `${w.tech}/${w.owner ?? ''}/${w.other ?? ''}/${w.j ?? ''}`)).size;
+    if (!best || size < best.size) best = { size, heads, rest };
+  }
+  return best;
+}
+
 // Every square a story says someone can't be on ("person/r,c"), at whatever depth.
 function storyUses(trials) {
   const out = new Set();
@@ -3199,11 +3226,13 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
       if (new Set(both.map((s) => s.line)).size > 1) { out.dead.steps = both; break; }
     }
     if (!coll) out.dead.fit = fitBlocked(p, M, out.dead, fixedPlaced, t, rc);
+    const must = !coll && !out.dead.fit && mustPath(p, M, t.why[t.dead], t.dead, rc);
+    if (must) out.dead.steps = [...summarize(must.heads, rc, t.why).map((s) => ({ ...s, head: true })), ...summarize(must.rest, rc, t.why)];
     // only tell the part of the chain that leads to the dead end
     const need = new Set(coll ? [t.dead, t.collide] : mentions(out.dead.steps));
     for (let k = chain.length - 1; k >= 0; k--) if (need.has(chain[k].j)) mentions(chain[k].steps).forEach((j) => need.add(j));
     out.chain = chain.filter((c) => need.has(c.j));
-    if (!coll) addNarrows(out, t, fixedPlaced, start, fullChain, [[t.dead, t.deadRound]], rc);
+    if (!coll) addNarrows(out, t, fixedPlaced, start, fullChain, [[t.dead, t.deadRound, must && [...must.heads, ...must.rest]]], rc);
     else addNarrows(out, t, fixedPlaced, start, fullChain, [], rc);
     out.cost = storyLines(out.chain) + 1;
     return out;
@@ -3368,7 +3397,7 @@ function narrowPass(out, t, fixedPlaced, start, fullChain, subjects, rc) {
   const plain = (v) => v.tech === 'block' && (v.js || [v.j]).every((j) => knownAt(j, v.round + 1));
   const narrows = new Map();
   const queue = [
-    ...subjects.flatMap(([s, r]) => t.why[s].filter((w) => w.round <= r).map((w) => [s, w])),
+    ...subjects.flatMap(([s, r, list]) => (list || t.why[s]).filter((w) => w.round <= r).map((w) => [s, w])),
     ...out.chain.flatMap((c) => t.why[c.j].filter((w) => w.round <= c.r).map((w) => [c.j, w])),
   ];
   const seen = new Set();

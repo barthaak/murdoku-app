@@ -749,7 +749,9 @@ export function hintTexts(p, progress) {
   const regName = (id) => {
     const r = p.regions.find((x) => x.id === id);
     const nmd = r?.name || progress().names?.[id];
-    return nmd ? `<b>${esc(nmd)}</b>` : t('thatArea');
+    if (nmd) return `<b>${esc(nmd)}</b>`;
+    // (an area without a name yet: say where it is; a clue can also mention it by a name whose place is not known)
+    return r ? `<b>${t('hAreaRef', sq(labelCell(p, r)))}</b>` : id && (p.unknownNames || []).includes(id) ? `<b>${esc(id)}</b>` : t('thatArea');
   };
   // "there is no room left in the hall for Harry: Georgia was there with a bandit (her clue), and a bandit was with
   // exactly one other person (the rule). Harry is no bandit, so that would make three": every part with where it is said
@@ -945,7 +947,7 @@ export function hintTexts(p, progress) {
       case 'demand': return t('hLookDemand', demandWhat(key), key.min, demandQuote(key));
       case 'names': return t('hLookNames', who, nameOf(key.owner === i ? key.other : key.owner));
       case 'onlyOne': return t('hLookOnly', nameOf(key.owner), who);
-      case 'alone': return t('hLookAlone', nameOf(key.owner), who);
+      case 'alone': return t('hLookAlone', nameOf(key.owner), who, regName(key.reg));
       case 'taken': return t('hLookTaken', who, nameOf(key.other));
       case 'full': return t('hLookFull', regName(key.reg), who);
       case 'fillup': return t('hLookFillup', regName(key.reg));
@@ -1084,7 +1086,7 @@ export function hintTexts(p, progress) {
       case 'role': return st.holders.length ? t('hRoleTaken', names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1, who, m) : t('hRoleNone', roleOf(st.role), who, m);
       case 'names': return t('hNames', who, nameOf(st.owner === i ? st.other : st.owner), m);
       case 'onlyOne': return t('hOnly', nameOf(st.owner), who, m);
-      case 'alone': return st.sure === false ? `${t('rAloneArea', nameOf(st.owner), regName(st.reg))}: ${t('hAloneSo', who, m)}` : t('hAlone', nameOf(st.owner), who);
+      case 'alone': return st.sure === false ? `${t('rAloneArea', nameOf(st.owner), regName(st.reg))}: ${t('hAloneSo', who, m)}` : t('hAlone', nameOf(st.owner), who, regName(st.reg));
       case 'taken': return t('hTaken', who, m, t('rTaken', who, nameOf(st.other), regName(st.reg), st.sure));
       case 'victim': return t('hVictim', nameOf(victimIdx), m);
       case 'full': return t('hSupport', who, m, fullWhy(st, i));

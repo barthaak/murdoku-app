@@ -327,6 +327,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     boardEl.querySelectorAll('.rlabel.unknown').forEach((b) => b.classList.toggle('named', !!prog.names[b.dataset.region]));
     refresh();
   }
+  // after undo or redo: a name given to an area can come or go too, and that is on the labels
+  function redraw(namesBefore) {
+    if (JSON.stringify(prog.names) === namesBefore) { refresh(); return; }
+    closeHint(); // (made for areas with other names)
+    drawBoard();
+  }
 
   // ---------- cards ----------
   function drawCards() {
@@ -496,9 +502,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     if (!s) return;
     redoStack.push(snapshot());
     const { elapsed, started } = prog;
+    const names = JSON.stringify(prog.names);
     prog = { ...JSON.parse(s), elapsed, started };
     persist();
-    refresh();
+    redraw(names);
   }
   // forward again: what undo took back
   function redo() {
@@ -506,9 +513,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     if (!s) return;
     undoStack.push(snapshot());
     const { elapsed, started } = prog;
+    const names = JSON.stringify(prog.names);
     prog = { ...JSON.parse(s), elapsed, started };
     persist();
-    refresh();
+    redraw(names);
   }
 
   // ---------- rendering of dynamic state ----------

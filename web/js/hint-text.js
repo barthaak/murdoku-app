@@ -413,6 +413,9 @@ export function hintTexts(p, progress) {
     const many = js.length > 1 && !none;
     const why = reasons(c.steps, c.j);
     if (c.left.length && c.left.length <= 3) return t('hThenOnlyMore', who, sqs(c.left), why, many);
+    // (all that is left lies in one area: that says more than a number of squares)
+    const regs = new Set(c.left.map(([r, k]) => p.cells[r][k].r));
+    if (regs.size === 1 && c.out.some(([r, k]) => !regs.has(p.cells[r][k].r))) return t('hThenArea', who, regName([...regs][0]), why, many);
     if (c.out.length > 3) return t('hThenNotN', who, c.out.length, why);
     const per = new Map();
     for (const cell of c.out) {
@@ -897,6 +900,12 @@ export function hintTexts(p, progress) {
       steps = steps.filter((st) => st.tech !== tech);
     }
     steps = mergeFews(mergeFills(steps));
+    // ("was alone", and somebody is in each of a few areas: in one go)
+    const busy = steps.filter((st) => st.tech === 'taken');
+    if (busy.length > 1) {
+      last.push(t('rTakenAll', nameOf(busy[0].owner), joinWith(busy.map((st) => t('rTakenIn', regName(st.reg), nameOf(st.other))), 'and')));
+      steps = steps.filter((st) => st.tech !== 'taken');
+    }
     // (rows and columns that the story already said are for others: in short, all together)
     const gone = steps.filter(isTold);
     if (gone.length) {

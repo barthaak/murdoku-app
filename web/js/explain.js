@@ -1309,7 +1309,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     h.out = h.wrong.map((w) => w.cell);
   }
   if (!h) return h;
-  if (!hintBase) return { ...h, effect: effectOf(h, marks) };
+  if (!hintBase) return retellHint({ ...h, effect: effectOf(h, marks) });
   // (a hint about people not noted yet: first a fact about them that follows from the page itself, see early)
   const first = (x) => { const who = unseenIn(x, hintBase.unseen); return who.size ? hintBase.early(who) : null; };
   let res = first(h);
@@ -1343,7 +1343,7 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // ("Amenku can only be on these 8 squares", while they are not noted yet: then that is what to note)
   if (res.rule === 'area' && res.whole && !res.note && hintBase.unseen(res.i) && res.left.length > 1 && res.left.length <= 20) { res.note = true; res.stay = res.left; }
   res.effect = effectOf(res, marks);
-  return res;
+  return retellHint(res);
 }
 
 // What the player can do on the board with a hint: put somebody down, take notes away, note somebody, put crosses.
@@ -1951,6 +1951,10 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     return wide;
   });
 
+  // the squares a player can see to be open for everybody: by their own clue, the people on the board, and what was
+  // crossed or ruled out before (see retell)
+  const inSight = cand.map((all, j) => (placed[j] ? all : new Set(unaryCells(p, j, M).map(([r, c]) => r * C0 + c).filter((x) => !blockedByPlaced(x) && !excluded[j].has(x) && (!xs.has(x) || solCells.has(x))))));
+
   // A person the player put on a wrong square (without breaking a clue there and then): why that square can't be,
   // reasoned from the people that do stand right. marks.wrongPlaced = { i, cell }; `placed` leaves that person out.
   if (marks.wrongPlaced) {
@@ -1999,7 +2003,7 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   const noted1 = (i, x) => !xs.has(x) && !!notes[i]?.has(x);
   // (the player can see that this square is off for that person: crossed, or left out of the notes for them)
   const noNote = (i, x) => xs.has(x) || (notes[i]?.size > 0 && !notes[i].has(x));
-  hintBase = { p, placed, sol, M, live, known, todo, noted1, noNote, withPre, rc, K, truth };
+  hintBase = { p, placed, sol, M, live, known, open: inSight, todo, noted1, noNote, withPre, rc, K, truth };
   // a quick sweep over everybody's squares (people with the fewest first) for squares that go wrong at once: the
   // fallback when nobody can be settled, done before the deep searches can use up the time
   let swept = null;
@@ -3291,7 +3295,9 @@ export function readLength(tr) {
 // (several people who lose the same squares for the same reason are told in one line: they count as one)
 const sameReason = (steps) => JSON.stringify(steps.map((st) => [st.tech, st.d, st.own, st.taken, st.lines, st.owner, st.cells]));
 const storyLines = (chain) => chain.filter((c) => !c.narrow).length + new Set(chain.filter((c) => c.narrow).map((c) => c.r + sameReason(c.steps))).size;
-function tryCase(p, placed, cand, M, hyp, depth, live = []) {
+// (tell: only to tell the story again, see retell: { seen: squares told or plain to see already, split: whose squares the
+// next step goes through })
+function tryCase(p, placed, cand, M, hyp, depth, live = [], tell = null) {
   const C = p.cols;
   const rc = (v) => [Math.floor(v / C), v % C];
   const isArea = !!hyp.xs; // ("suppose Albert is somewhere in the saloon": several squares at once)
@@ -3299,6 +3305,17 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
   const fixedPlaced = isCell ? placed.map((q, j) => (j === hyp.i ? rc(hyp.x) : q)) : placed;
   const start = isCell ? cand.map((s, j) => (j === hyp.i ? new Set([hyp.x]) : new Set(s))) : cand.map((s, j) => new Set(isArea && j === hyp.i ? hyp.xs : s));
   const t = propagate(p, fixedPlaced, start, M);
+  if (tell) {
+    t.seen = tell.seen;
+    // ("Gannon was alone there" says it for the whole area: no separate word about his row and column inside it)
+    t.why = t.why.map((list) => {
+      const alone = list.filter((w) => w.tech === 'alone' && w.sure);
+      return !alone.length ? list : list.map((w) => {
+        const a = w.tech === 'block' && alone.find((q) => q.owner === w.j && q.reg === cellAt(p, ...rc(w.cell)).r);
+        return a ? { ...a, cell: w.cell, round: w.round } : w;
+      });
+    });
+  }
   const coll = t.collide >= 0;
   const chain = t.singleRound
     .map((r, j) => ({ j, r }))
@@ -3337,6 +3354,8 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
     return out;
   }
   if (t.dead >= 0 && !part) {
+    const areas = !coll && takenAreas(p, M, t, fixedPlaced, start, rc);
+    if (areas) t.why[t.dead] = areas;
     out.dead = coll
       ? { j: t.dead, other: t.collide, cell: rc(t.singleCell[t.dead]), otherCell: rc(t.singleCell[t.collide]), steps: [] }
       : { j: t.dead, had: [...start[t.dead]].map(rc), steps: summarize(t.why[t.dead], rc, t.why) };
@@ -3396,6 +3415,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
       if (cases.length < by.length || !cases.every((c) => c.dead || c.branch)) continue;
       addNarrows(out, t, fixedPlaced, start, fullChain, fixedPlaced[i] ? [] : [[i, t.why[i].length ? 99 : 0]], rc);
       out.branch = { j: i, help: { ci, role: k.role || null, company: !!k._company }, cases };
+      storyFrom.set(out.branch, { p, placed, cand, M });
       out.cost = chain.length + 2 + cases.reduce((s, c) => s + c.cost, 0);
       return out;
     }
@@ -3411,6 +3431,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
       if (cases.length === now[z].size && cases.every((c) => c.dead || c.branch)) {
         addNarrows(out, t, fixedPlaced, start, fullChain, [], rc);
         out.branch = { j: z, cases };
+        storyFrom.set(out.branch, { p, placed, cand, M });
         out.cost = chain.length + 2 + cases.reduce((s, c) => s + c.cost, 0);
         return out;
       }
@@ -3421,6 +3442,7 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
       if (cases.every((c) => c.dead)) {
         addNarrows(out, t, fixedPlaced, start, fullChain, [], rc);
         out.branch = { key: f.key, cases };
+        storyFrom.set(out.branch, { p, placed, cand, M });
         out.cost = chain.length + 2 + cases.reduce((s, c) => s + c.cost, 0);
         return out;
       }
@@ -3437,13 +3459,101 @@ function tryCase(p, placed, cand, M, hyp, depth, live = []) {
       if (cases.length === f.values.length && cases.every((c) => c.dead)) {
         addNarrows(out, t, fixedPlaced, start, fullChain, [], rc);
         out.branch = { key: f.key, cases };
+        storyFrom.set(out.branch, { p, placed, cand, M });
         out.cost = chain.length + 2 + cases.length;
         return out;
       }
     }
   }
+  if (tell) out.left = t.cand;
+  if (tell) addNarrows(out, t, fixedPlaced, start, fullChain, tell.split !== undefined ? [[tell.split, 99, null, true]] : [], rc);
   out.cost = 1000;
   return out;
+}
+
+// "Barnabas was alone": when in every area he could be in there is somebody in any case, that is the whole reason why he
+// has nowhere to go, clearer than a row here and a column there. The reasons per square then, or null.
+function takenAreas(p, M, t, placed, start, rc) {
+  const i = t.dead;
+  if (!rulesFor(p, M)[i].some((k) => k.type === 'alone' || (k.type === 'company' && k.n === 0))) return null;
+  const areaOf = (x) => cellAt(p, ...rc(x)).r;
+  const regs = new Set([...start[i]].map(areaOf));
+  if (regs.size < 2) return null;
+  // (everybody's squares just before it goes wrong)
+  const last = start.map((s, j) => {
+    if (placed[j]) return [placed[j][0] * p.cols + placed[j][1]];
+    const gone = new Set(t.why[j].filter((w) => w.round < t.deadRound).map((w) => w.cell));
+    return [...s].filter((x) => !gone.has(x));
+  });
+  const by = new Map();
+  for (const reg of regs) {
+    const there = last.map((l, j) => j).filter((j) => j !== i && last[j].length && last[j].every((x) => areaOf(x) === reg));
+    if (!there.length) return null;
+    by.set(reg, there.sort((a, b) => !!placed[b] - !!placed[a] || last[a].length - last[b].length)[0]);
+  }
+  return [...start[i]].map((x) => ({ tech: 'taken', owner: i, other: by.get(areaOf(x)), reg: areaOf(x), sure: last[by.get(areaOf(x))].length === 1, cell: x, round: t.deadRound }));
+}
+
+// A story that splits ("Don can only be here or there") reasons on, in every possibility, from all that followed before
+// the split and from squares that fell away at once, also from what it never said. So the story a player gets to read is
+// told again from the squares that are open on the board, so that each step says all it rests on. Only when it
+// goes wrong there just as well, and does not get much longer; otherwise it stays as it was found.
+const storyFrom = new WeakMap(); // (a split -> where its story started)
+const TELL_MORE = 4; // (lines the new story may be longer per possibility, see readLength)
+function retell(tr) {
+  const from = tr?.branch && storyFrom.get(tr.branch);
+  if (!from || tr.hyp.xs || tr.hyp.area !== undefined) return tr;
+  const { p, placed, cand, M } = from;
+  const { open, known } = hintBase || {};
+  // (what the steps before this one in the same hint ruled out is told already)
+  const wide = open && cand.map((s, j) => (placed[j] ? s : new Set([...s, ...[...open[j]].filter((x) => !known[j].has(x))])));
+  const was = readLength(tr);
+  for (const start of wide ? [wide, cand] : [cand]) {
+    const res = retellCase(p, placed, start, M, tr, () => false);
+    if (res && readLength(res) <= was + TELL_MORE * tr.branch.cases.length) return res;
+  }
+  return tr;
+}
+// null: from these squares it does not go wrong
+function retellCase(p, placed, cand, M, tr, seen) {
+  const C = p.cols;
+  const hyp = tr.hyp.key ? { key: tr.hyp.key, value: tr.hyp.value } : { i: tr.hyp.i, x: tr.hyp.cell[0] * C + tr.hyp.cell[1] };
+  if (tr.dead?.selfClash) return tr;
+  const now = hyp.key ? { ...M, [hyp.key]: hyp.value } : M;
+  const split = tr.branch && !tr.branch.key ? tr.branch.j : undefined;
+  const again = tryCase(p, placed, cand, now, hyp, 0, [], { seen, split });
+  if (again.dead) return { ...tr, branch: undefined, chain: again.chain, dead: again.dead };
+  if (!tr.branch) return null;
+  const next = placed.map((q, j) => q || (j === hyp.i ? tr.hyp.cell : again.chain.find((c) => !c.narrow && c.j === j)?.cell || null));
+  const left = cand.map((s, j) => (next[j] ? new Set([next[j][0] * C + next[j][1]]) : s));
+  // (the squares the split goes through have to be all there are)
+  if (split !== undefined && !tr.branch.help) {
+    const cells = new Set(tr.branch.cases.map((c) => c.hyp.cell[0] * C + c.hyp.cell[1]));
+    if ([...again.left[split]].some((x) => !cells.has(x))) return null;
+  }
+  if (tr.branch.help) {
+    const ways = new Set(tr.branch.cases.map((c) => `${c.hyp.i}/${c.hyp.cell[0] * C + c.hyp.cell[1]}`));
+    const same = helperSplits(p, again.left, now).find((q) => q.i === tr.branch.j && q.ci === tr.branch.help.ci && (q.k.role || null) === tr.branch.help.role);
+    if (!same || same.by.some(([j, x]) => !ways.has(`${j}/${x}`))) return null;
+  }
+  const told = new Set(again.chain.filter((c) => c.narrow).flatMap((c) => c.out.map(([r, k]) => `${c.j}/${r * C + k}`)));
+  const known = (j, x) => seen(j, x) || told.has(`${j}/${x}`);
+  const cases = [];
+  for (const c of tr.branch.cases) {
+    const q = retellCase(p, next, left, now, c, known);
+    if (!q) return null;
+    cases.push(q);
+  }
+  return { ...tr, chain: again.chain, branch: { ...tr.branch, cases } };
+}
+function retellHint(h) {
+  for (const x of h?.parts || [h]) {
+    if (!x) continue;
+    if (x.trials) x.trials = x.trials.map(retell);
+    if (x.trial) x.trial = retell(x.trial);
+    for (const w of x.wrong || []) if (w.trial) w.trial = retell(w.trial);
+  }
+  return h;
 }
 
 // The whole board, when everybody is down to one square: which clue fails there for every reading of the hidden
@@ -3520,6 +3630,11 @@ function narrowPass(out, t, fixedPlaced, start, fullChain, subjects, rc) {
     ...subjects.flatMap(([s, r, list]) => (list || t.why[s]).filter((w) => w.round <= r).map((w) => [s, w])),
     ...out.chain.flatMap((c) => t.why[c.j].filter((w) => w.round <= c.r).map((w) => [c.j, w])),
   ];
+  // (own: this person's squares are what the next step is about, so those that fell away are told too)
+  for (const [s, r, , own] of subjects) {
+    const hid = own ? t.why[s].filter((v) => v.round <= r && !plain(v) && !t.seen?.(s, v.cell)) : [];
+    if (hid.length) narrows.set(s, new Set(hid));
+  }
   const seen = new Set();
   for (let guard = 0; queue.length && guard < 20000; guard++) {
     const [s, w] = queue.shift();

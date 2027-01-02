@@ -1292,11 +1292,11 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // Notes that are only wrong because somebody else has to stand in that row or column: then that somebody is the hint
   // (once they stand there those notes go by themselves), not the same story again for everybody noted in that line.
   if (h?.kind === 'notes' && hintBase) {
-    const viaOf = (w) => (w.via || []).find((v) => !v.marks && !placed[v.j] && v.steps.length && v.cell[0] === sol[v.j][0] && v.cell[1] === sol[v.j][1]);
+    const viaOf = (w) => (w.via || []).find((v) => !placed[v.j] && (v.marks || v.steps.length) && v.cell[0] === sol[v.j][0] && v.cell[1] === sol[v.j][1]);
     const v = h.wrong.every(viaOf) && viaOf(h.wrong[0]);
     if (v) {
       const own = unaryCells(p, v.j, hintBase.M);
-      return { kind: 'deduce', i: v.j, cell: sol[v.j], unary: own.length, unaryCells: own, steps: v.steps, all: p.rows * p.cols };
+      return { kind: 'deduce', i: v.j, cell: sol[v.j], unary: own.length, unaryCells: own, steps: v.steps, marks: v.marks, all: p.rows * p.cols, effect: { kind: 'place', i: v.j, cell: sol[v.j] } };
     }
     const keep = (x) => { x.wrong = x.wrong.filter((w) => !viaOf(w)); return x.wrong.length; };
     keep(h);
@@ -1308,13 +1308,21 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     h.partial = mine - h.wrong.length > 1;
     h.out = h.wrong.map((w) => w.cell);
   }
-  if (!h || !hintBase) return h;
+  if (!h) return h;
+  if (!hintBase) return { ...h, effect: effectOf(h, marks) };
   // (a hint about people not noted yet: first a fact about them that follows from the page itself, see early)
   const first = (x) => { const who = unseenIn(x, hintBase.unseen); return who.size ? hintBase.early(who) : null; };
   let res = first(h);
   if (!res) {
     res = (isSmall(h) && chainHint(h, hintBase)) || (h.kind === 'notes' && tidyHint(h, hintBase)) || h;
     if (res !== h) res = first(res) || res;
+  }
+  // (a hint in steps that places somebody halfway: that is the hint; the rest follows once they stand there)
+  res = (res.parts || []).find((x) => x.kind === 'general' && effectOf(x, marks)?.kind === 'place') || res;
+  // (nothing to do on the board after it, only something to remember: rather a hint that does change the board)
+  if (!effectOf(res, marks) && ['general', 'exclude', 'chain'].includes(res.kind)) {
+    const other = hintBase.early();
+    if (other && effectOf(other, marks)) res = other;
   }
   // (people the player has no notes for, whom the hint leaves out without a word; in a hint in steps said once)
   if (hintBase.leftOut) {
@@ -1332,7 +1340,25 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       }
     }
   }
+  // ("Amenku can only be on these 8 squares", while they are not noted yet: then that is what to note)
+  if (res.rule === 'area' && res.whole && !res.note && hintBase.unseen(res.i) && res.left.length > 1 && res.left.length <= 20) { res.note = true; res.stay = res.left; }
+  res.effect = effectOf(res, marks);
   return res;
+}
+
+// What the player can do on the board with a hint: put somebody down, take notes away, note somebody, put crosses.
+// null: nothing, it is only something to know (the game remembers it then).
+function effectOf(h, marks) {
+  const noted = ([j, r, c]) => (marks.notes?.[j] || []).some(([a, b]) => a === r && b === c);
+  if (h.cell && !h.partial && h.kind !== 'mistake') return { kind: 'place', i: h.i, cell: h.cell };
+  const one = h.kind === 'general' && h.rule === 'only' && h.who.length === 1 ? h.who[0] : null;
+  if (one !== null && h.at.length === 1) return { kind: 'place', i: one, cell: h.at[0] };
+  const drop = (h.out || []).map((o) => (o.length === 3 ? o : [h.i, ...o])).filter(noted);
+  if (drop.length) return { kind: 'drop', list: drop };
+  if (h.note) return { kind: 'note', i: h.i, cells: h.stay };
+  if (one !== null && h.at.length <= 6 && !marks.notes?.[one]?.length) return { kind: 'note', i: one, cells: h.at };
+  if (h.kind === 'general' && h.cross?.length) return { kind: 'cross', cells: h.cross };
+  return null;
 }
 
 // The people without a single note whom a story of this hint is about, as if the player knew where they can be.
@@ -1694,7 +1720,6 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   roundCap = Infinity;
   splitMax = 8;
   for (const [j, r, c] of K['#out'] || []) if (excluded[j] && !placed[j]) excluded[j].add(r * C0 + c);
-  const asked = K['#asked'] || []; // (people an earlier hint already said to note: not asked again)
   const K0out = K['#out'] || [];
   K = Object.fromEntries(Object.entries(K).filter(([k]) => !k.startsWith('#')));
   const notes = (marks.notes || []).map((list) => new Set((list || []).map(([r, c]) => r * C0 + c)));
@@ -2665,7 +2690,7 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   const noteFact = () => {
     const was = strict;
     strict = false;
-    const list = generals(true).filter((g) => g.rule === 'area' && g.score <= 5 && !asked.includes(g.i)).map((g) => {
+    const list = generals(true).filter((g) => g.rule === 'area' && g.score <= 5).map((g) => {
       const off = new Set(g.out.map(([, r, c]) => r * C + c));
       return { ...g, note: true, stay: [...evident[g.i]].filter((x) => !off.has(x)).map(rc) };
     }).filter((g) => g.stay.length > 1 && g.stay.length <= NOTE_MAX);
@@ -2676,8 +2701,7 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   // somebody else while such a person isn't noted at all.
   // (about: the people the story is about; one of them may have some more squares, for with them noted it can be followed)
   const noteFew = (about = null) => {
-    if (asked.length >= 3 && !about) return null; // (a few times is enough for a player who would rather not)
-    const [i] = todo.filter((j) => !notes[j]?.size && !asked.includes(j) && evident[j].size > 1 && evident[j].size <= (about?.has(j) ? 16 : 8) && (!about || about.has(j)))
+    const [i] = todo.filter((j) => !notes[j]?.size && evident[j].size > 1 && evident[j].size <= (about?.has(j) ? 16 : 8) && (!about || about.has(j)))
       .sort((a, b) => evident[a].size - evident[b].size);
     if (i === undefined) return null;
     const stay = [...evident[i]].map(rc);
@@ -2695,7 +2719,7 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     const value = (g) => g.count / (2 + g.score);
     const place = list.filter((g) => g.rule === 'only' && g.who.length === 1 && g.at.length <= 6 && g.score <= 9).sort((a, b) => a.at.length + a.score - b.at.length - b.score)[0];
     if (place) return place;
-    const wide = list.filter((g) => g.score <= 4 && (g.rule === 'solo' || (['lines', 'blocks', 'spots', 'fills', 'voids', 'full', 'tied'].includes(g.rule) && Math.max(g.cross.length, g.drop.length) >= 3 && !(g.rule === 'spots' && g.at.length < 2))));
+    const wide = list.filter((g) => g.score <= 4 && ((g.rule === 'solo' && g.cross.length + g.drop.length) || (['lines', 'blocks', 'spots', 'fills', 'voids', 'full', 'tied'].includes(g.rule) && Math.max(g.cross.length, g.drop.length) >= 3 && !(g.rule === 'spots' && g.at.length < 2))));
     return wide.sort((a, b) => value(b) - value(a))[0] || noteFact() || noteFew(about);
   };
   hintBase.early = early;

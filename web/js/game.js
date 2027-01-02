@@ -15,6 +15,7 @@ import { chapterLabel } from './chapters.js';
 const HOLD_MS = 450;
 const key = (r, c) => `${r},${c}`;
 
+const MEMO = 2; // (how hints remember what they told, see learnOut)
 function emptyProgress(n) {
   return { placed: Array(n).fill(null), notes: {}, xManual: [], xAuto: {}, names: {}, elapsed: 0, solved: false };
 }
@@ -40,6 +41,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     setTimeout(() => toast(t('puzzleChangedReset'), 6000), 300);
   }
   prog = prog || emptyProgress(n);
+  // (what hints of an older version remembered is not on the board: hints go by the board now, see learnOut)
+  if (prog.known && prog.memo !== MEMO) { delete prog.known['#out']; delete prog.known['#asked']; }
   // remember which layout this progress belongs to (right away, so a later edit of the puzzle is noticed)
   if (prog.sig !== layoutSig(p)) {
     prog.sig = layoutSig(p);
@@ -804,6 +807,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   };
   function learn(key, values) {
     prog.known = { ...(prog.known || {}), [key]: values };
+    prog.memo = MEMO;
     persist();
   }
   // take the notes off squares a hint ruled out: [[suspect, r, c], ...]
@@ -815,10 +819,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (!prog.notes[k].length) delete prog.notes[k];
     }
   }
-  // (the squares of one person that a hint ruled out)
+  // What later hints may build on. They go by what is on the board, so the same board gives the same hint: remembered is
+  // only why a note went (it counts once the player took it away), and everything of a hint that leaves nothing to do on
+  // the board.
   function learnOut(h) {
+    const all = h.out.map((o) => (o.length === 3 ? o : [h.i, ...o]));
+    const told = h.effect ? all.filter(([j, r, c]) => (prog.notes[key(r, c)] || []).includes(j)) : all;
     const have = prog.known?.['#out'] || [];
-    const add = h.out.map(([r, c]) => [h.i, r, c]).filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
+    const add = told.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
     if (add.length) learn('#out', [...have, ...add]);
   }
   // the squares the player noted per suspect, and their own crosses
@@ -921,19 +929,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     let foot = '';
     const seen = Math.max(prog.hint?.seen || 1, level);
     const back = level > 1 ? `<button class="btn small hback" title="${t('hBack')}" aria-label="${t('hBack')}">${ic('chev')}</button>` : '';
-    const toAnswer = h.kind !== 'chain' && !((h.kind === 'mistake' && h.what === 'placed') || h.kind === 'exclude' || h.kind === 'general' || h.partial); // (the last step is the answer)
-    if (level < top) foot = `${back}<button class="btn small primary hmore">${toAnswer && level === top - 1 ? t('hShowAnswer') : t('hMoreHelp')}</button>`;
-    else if (h.kind === 'general' || (h.kind === 'chain' && !h.cell)) {
-      const { notes } = playerMarks();
-      const has = h.out.filter(([j, r, c]) => notes[j].some(([a, b]) => a === r && b === c));
-      const js = [...new Set(has.map((o) => o[0]))];
-      foot = has.length ? `${back}<button class="btn small primary hdrop">${js.length === 1 ? t('hDropNotes', nameOf(js[0])) : t('hDropNotesAll')}</button>` : back;
-    } else if (h.kind === 'exclude' || h.partial) {
-      // notes the player still has on the squares that fell away: offer to take them off
-      const mine = playerMarks().notes[i] || [];
-      foot = h.out.some(([r, c]) => mine.some(([a, b]) => a === r && b === c)) ? `${back}<button class="btn small primary hdrop">${t('hDropNotes', who)}</button>` : back;
-    } else if (i !== undefined && h.kind !== 'mistake') foot = `${back}<button class="btn small primary hplace">${t('hPlace', who)}</button>`;
-    else foot = back;
+    // One button for the next step, always the same; only at the end, when something changes on the board, it says what.
+    const next = `${back}<button class="btn small primary hmore">${t('hNext')}</button>`;
+    const act = (cls, text) => `${back}<button class="btn small primary ${cls}">${text}</button>`;
+    const fx = h.effect;
+    const foot0 = !fx ? act('hdone', t('hDone')) : fx.kind === 'place' ? act('hplace', t('hPlace', nameOf(fx.i)))
+      : fx.kind === 'note' ? act('hnote', t('hDoNote', nameOf(fx.i))) : fx.kind === 'cross' ? act('hcross', t('hDoCross', fx.cells.length))
+        : act('hdrop', new Set(fx.list.map((o) => o[0])).size === 1 ? t('hDropNotes', nameOf(fx.list[0][0])) : t('hDropNotesAll'));
+    foot = level < top ? next : foot0;
     const noted = i !== undefined ? playerMarks().notes[i].length : 0;
     const answer = () => {
       body = `<p>${t('hAnswer', who, sq(h.cell))}</p>`;
@@ -960,22 +963,18 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         mark(pg.stay);
         mark(pg.gone, 'gone');
         if (level === top) {
-          // from now on the hints build on this
-          const have = prog.known?.['#out'] || [];
-          const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
-          if (add.length && !h.tidy) learn('#out', [...have, ...add]);
+          if (!h.tidy) learnOut(h);
           for (const x of h.parts) if (x.fact) learn(x.fact.key, x.left);
-        } else foot = `${back}<button class="btn small primary hmore">${t('hWalkNext')}</button>`;
+        }
       }
     } else if (page >= 0) {
       const pg = pages[page];
       const last = page === pages.length - 1;
       const lead = page ? '' : h.kind === 'exclude' ? `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p>` : h.kind === 'trial' ? `<p>${t('hTryOne', who, h.options.length)}</p>` : h.kind === 'general' ? `<p>${onlyNeed(h.need)} ${onlyCould(h)}</p>` : '';
-      body = `${pg.crumbs.length ? `<p class="muted">${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}</p>` : ''}${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : last && h.kind === 'general' ? onlyEnd(h) : ''}${!last && toAnswer ? `<p><button class="btn small hskip">${t('hShowAnswer')}</button></p>` : ''}`;
+      body = `${pg.crumbs.length ? `<p class="muted">${t('hWalkWith', pg.crumbs.map((x) => x.text).join('; '))}</p>` : ''}${lead}<ul class="story">${pg.items.map((x) => `<li>${x}</li>`).join('')}</ul>${last && h.kind === 'exclude' ? remember(h) : last && h.kind === 'general' ? alsoText(h) + onlyEnd(h) : ''}`;
       mark(pg.crumbs.map((x) => x.cell).filter(Boolean));
       if (h.kind === 'general' && last) { mark(generalStays(h)); mark(generalGone(h), 'gone'); } else mark(pg.cells, 'gone');
-      if (last && h.kind === 'exclude') learnOut(h);
-      if (!last) foot = `${back}<button class="btn small primary hmore">${t('hWalkNext')}</button>`;
+      if (last && (h.kind === 'exclude' || h.kind === 'general')) learnOut(h);
     } else if (mid && level === 2) body = midText(h, i, who);
     else if (h.kind === 'mistake') {
       if (h.what === 'placed') {
@@ -1029,10 +1028,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         body = generalText(h);
         mark(h.note ? h.stay : generalStays(h));
         mark(h.drop.length || (h.cross?.length && !h.note) ? generalGone(h) : [], 'gone');
-        const have = prog.known?.['#out'] || [];
-        const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
-        if (add.length) learn('#out', [...have, ...add]);
-        if (h.note && !prog.known?.['#asked']?.includes(h.i)) learn('#asked', [...(prog.known?.['#asked'] || []), h.i]);
+        learnOut(h);
       }
     } else if (h.kind === 'exclude') {
       // nobody can be placed yet: a smaller step that holds up, a few squares of one person ruled out
@@ -1043,7 +1039,6 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       } else {
         body = `<p>${h.drop.length ? t('hExcludeIntro', who, h.out.length) : t('hFact3Ex', who)}</p><ul>${excludeItems(h).map((x) => `<li>${x}</li>`).join('')}</ul>${h.toward != null ? `<p class="muted">${t('hToward', nameOf(h.toward))}</p>` : ''}${remember(h)}`;
         mark(h.out, h.drop.length ? 'gone' : undefined);
-        // from now on the hints build on this
         learnOut(h);
       }
     } else if (h.kind === 'deduce') {
@@ -1064,7 +1059,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
         body = `<p>${noted > 1 ? t('hLookNotes', who) : t('hLookAt', who)}</p>`;
       } else if (L === 2) {
         lookAt();
-        body = `<p>${keyStep ? nudge(keyStep, i) : t('hAlready', who)}</p>`;
+        body = `<p>${keyStep ? nudge(keyStep, i) : t(h.marks ? 'hAlreadyMarks' : 'hAlready', who)}</p>`;
         if (keyStep?.tech === 'demand') mark(keyStep.spots);
         if (keyStep && (keyStep.tech === 'rowNeed' || keyStep.tech === 'colNeed')) {
           const line = [];
@@ -1074,6 +1069,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       } else {
         const items = [...(h.before || []).map(beforeText), ...listSteps(h.steps, i)];
         answer();
+        if (h.marks && !items.length) body += `<p>${t('hMustMarks', who, sq(h.cell))}</p>`;
         if (items.length) body += `<p class="muted">${t('hBecause')}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
       }
     } else if (h.kind === 'trial' || h.kind === 'cases') {
@@ -1111,14 +1107,14 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       }
     }
     // (who is left out of the story in silence: with the last of the reasoning, not with a bare answer)
-    if (h.also?.length && h.kind !== 'chain' && !(h.kind === 'general' && page < 0) && level === (['trial', 'cases', 'fact', 'narrow'].includes(h.kind) ? top - 1 : top)) body += alsoText(h);
+    if (h.also?.length && h.kind !== 'chain' && h.kind !== 'general' && level === (['trial', 'cases', 'fact', 'narrow'].includes(h.kind) ? top - 1 : top)) body += alsoText(h);
     // back / next / close in the head, which never scrolls away; only the text below scrolls
     paintHint(`<div class="g-hint-head"><b>💡<span class="hword"> ${t('hint')}</span></b><span class="hcount">${level}/${top}</span>
       <span class="hacts">${foot}</span><button class="iconbtn hclose" title="${t('close')}">${ic('close')}</button></div>
       <div class="g-hint-body">${quoteOnce(body)}</div>`);
     hintEl.querySelector('.hclose').addEventListener('click', closeHint);
     hintEl.querySelector('.hmore')?.addEventListener('click', () => hint(true));
-    hintEl.querySelector('.hskip')?.addEventListener('click', () => goLevel(top));
+    hintEl.querySelector('.hdone')?.addEventListener('click', closeHint);
     hintEl.querySelector('.hback')?.addEventListener('click', () => goLevel(level - 1));
     // swipe right: the step before; swipe left: the next step already seen
     let x0 = null;
@@ -1136,13 +1132,25 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (h.kind === 'chain') dropNotes(h.out);
       // (notes the hint explained away on the way there)
       for (const c of h.before || []) if (c.narrow) dropNotes(c.out.map((x) => [c.j, ...x]));
-      place(i, ...h.cell);
+      place(fx.i, ...fx.cell);
       closeHint();
       commit();
     });
     hintEl.querySelector('.hdrop')?.addEventListener('click', () => {
       pushUndo();
-      dropNotes(h.out.map((o) => (o.length === 3 ? o : [i, ...o])));
+      dropNotes(fx.list);
+      closeHint();
+      commit();
+    });
+    hintEl.querySelector('.hnote')?.addEventListener('click', () => {
+      pushUndo();
+      for (const c of fx.cells) { const k = key(...c); if (!hasX(k) && !(prog.notes[k] || []).includes(fx.i)) prog.notes[k] = [...(prog.notes[k] || []), fx.i]; }
+      closeHint();
+      commit();
+    });
+    hintEl.querySelector('.hcross')?.addEventListener('click', () => {
+      pushUndo();
+      for (const c of fx.cells) setX(key(...c), true);
       closeHint();
       commit();
     });
@@ -1171,6 +1179,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   // The hint on screen and the board it was made for: as long as the board is unchanged, the hint button shows the
   // same hint again (at the step the player was at) instead of moving on; once the board changes, a new hint is made.
   let shown = null;
+  const hintMemo = new Map();
   const boardSig = () => JSON.stringify([prog.placed, prog.notes, prog.xManual, prog.names]);
   function goLevel(level) {
     if (!shown) return;
@@ -1182,8 +1191,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
   }
   async function hint(more = false) {
     if (hintBusy) return;
-    // (a hint that ruled squares out and has been read to the end is done: the next one builds on it)
-    const used = (shown?.h.kind === 'exclude' || shown?.h.kind === 'general' || (shown?.h.kind === 'chain' && !shown.h.cell)) && prog.hint?.seen >= maxLevel(shown.h) && !more;
+    // (a hint that leaves nothing to do on the board and has been read to the end is done: the next one builds on it)
+    const used = shown && !shown.h.effect && !['mistake'].includes(shown.h.kind) && !(shown.h.fact && !shown.h.fact.key.startsWith('@')) && prog.hint?.seen >= maxLevel(shown.h) && !more;
     if (shown && !used && shown.sig === boardSig() && prog.hint?.id === hintId(shown.h)) {
       goLevel(more ? prog.hint.level + 1 : prog.hint.level);
       return;
@@ -1237,7 +1246,10 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     // the hidden facts of the solution, as far as they are certain
     const truth = { ...(a.mapping || {}), ...(a.roles || {}) };
-    const h = await hintAsync(p, prog.placed, sol, knowledge(), truth, playerMarks());
+    // (the same board again, after an undo for instance: the same hint, whatever the clock would make of it)
+    const memo = `${boardSig()}${JSON.stringify([prog.xAuto, prog.known])}`;
+    const h = hintMemo.get(memo) ?? await hintAsync(p, prog.placed, sol, knowledge(), truth, playerMarks());
+    if (h) hintMemo.set(memo, h);
     if (destroyed || hintEl.hidden) return;
     if (!h) {
       if (hasUnknown && a.mapping) {

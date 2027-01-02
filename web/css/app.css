@@ -566,16 +566,16 @@ body.dark .tut-icon { background: var(--card); border-color: var(--line); }
 .g-hint-head button { touch-action: none; }
 .g-hint-head > b { flex: none; white-space: nowrap; }
 .g-hint .hcount { flex: none; font-weight: 700; color: #9a6500; font-variant-numeric: tabular-nums; }
-.g-hint-head .hclose { margin-left: auto; flex: none; width: 2.15em; height: 2.15em; }
+.g-hint-head .hclose { margin-left: auto; flex: none; box-sizing: border-box; width: 2.2rem; height: 2.2rem; }
 .g-hint-head .hacts { margin-left: auto; display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
-.g-hint-head .hacts .btn { min-height: 2.15em; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 .7em; }
+.g-hint-head .hacts .btn { box-sizing: border-box; height: 2.2rem; min-height: 0; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 .7em; }
 .g-hint-head .hacts .btn.primary { flex: 0 1 auto; }
 /* narrow box: the bulb alone says "hint", the room goes to the buttons */
 @container (max-width: 440px) { .g-hint-head .hword { display: none; } .g-hint-head { gap: .35rem; } }
 .g-hint-head .hacts:empty { display: none; }
 .g-hint-head .hacts:not(:empty) + .hclose { margin-left: 0; }
 .g-hint-head .hacts .btn { cursor: pointer; }
-.g-hint-head .hacts .hback { flex: none; width: 2.15em; padding: 0; font-size: 1.05em; }
+.g-hint-head .hacts .hback { flex: none; width: 2.2rem; padding: 0; font-size: 1.05em; }
 .g-hint-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 10px; }
 .g-hint .hgrip { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none;
   background: linear-gradient(135deg, transparent 0 52%, #c98a12aa 52% 58%, transparent 58% 68%, #c98a12aa 68% 74%, transparent 74% 84%, #c98a12aa 84% 90%, transparent 90%); border-bottom-right-radius: 10px; }

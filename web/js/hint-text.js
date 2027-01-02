@@ -72,8 +72,8 @@ export function hintTexts(p, progress) {
   // "the hall, the treasury or the guard room": all areas the rule is about
   const generalArea = (h, word = 'or') => (h.more ? joinWith(h.more.map((x) => regName(x.reg)), word) : regName(h.reg));
   // (the squares that fall away, without those that stay possible for the one it is about)
-  const generalGone = (h) => (h.drop.length ? h.drop : h.out).map(([, r, c]) => [r, c]).filter(([r, c]) => h.rule !== 'only' || !h.at.some((q) => q[0] === r && q[1] === c));
-  const generalStays = (h) => (['blocks', 'lines', 'only', 'spots', 'fills', 'tied', 'quota'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
+  const generalGone = (h) => (h.drop.length ? h.drop : h.cross?.length && !h.note ? h.cross.map((c) => [0, ...c]) : h.out).map(([, r, c]) => [r, c]).filter(([r, c]) => h.rule !== 'only' || !h.at.some((q) => q[0] === r && q[1] === c));
+  const generalStays = (h) => (['blocks', 'lines', 'only', 'solo', 'spots', 'fills', 'tied', 'quota'].includes(h.rule) ? h.at : h.rule === 'area' ? h.left : []);
   // "for Gaia's clue there has to be a bandit", "somebody has to be in row 10", "somebody has to stand beside a pot"
   const onlyNeed = (n) => (n.kind === 'clue' ? t('hOnlyClue', partRef(n.owner, n.ci), n.role ? roleOf(n.role) : '', n.min)
     : n.kind === 'line' ? `${t('hOnlyLine', t(n.axis ? 'hColN' : 'hRowN', n.line + 1))}${n.tight ? ` ${cap(tightText(n.tight))}.` : ''}` : `${cap(t('rDemand', demandWhat(n), n.min, demandQuote(n)))}.`);
@@ -112,6 +112,7 @@ export function hintTexts(p, progress) {
   };
   const linesName = (h) => t(h.axis ? 'hColsN' : 'hRowsN', joinWith(h.lines.map((x) => String(x + 1)), 'and'));
   const outNames = (h) => names([...new Set((h.drop.length ? h.drop : h.out).map((o) => o[0]))]);
+  const outMany = (h) => new Set((h.drop.length ? h.drop : h.out).map((o) => o[0])).size > 1;
   // "Gaia is in the saloon in any case (her clue). Albert was with exactly one other person (his clue). So Albert and
   // Gaia are there together, and nobody else fits in." `me`: the person the story supposes there
   function fullLine(st, me) {
@@ -295,7 +296,8 @@ export function hintTexts(p, progress) {
     return lines.map((x) => { const s = x.trim().replace(/[;.]\s*((?:<\/[^>]+>)*)$/, '$1'); return `${s.replace(/^((?:<[^>]+>|\s)*)(.)/, (m, tags, c) => tags + c.toUpperCase())}.`; });
   }
   // (nothing noted for them: nothing to cross off, but good to know)
-  const remember = (h) => (h.drop.length ? '' : h.note ? `<p>${t('hNote3', nameOf(h.i), h.stay.length)}</p>` : `<p class="muted">${t('hRemember')}</p>`);
+  const remember = (h) => (h.drop.length ? '' : h.note ? `<p>${t('hNote3', nameOf(h.i), h.stay.length)}</p>` : h.rule === 'only' && h.at.length === 1 ? `<p>${t('hCanPlace', names(h.who))}</p>` : h.rule === 'only' && h.at.length <= 6 ? `<p>${t('hNoteThere', names(h.who), h.at.length)}</p>`
+    : h.cross?.length ? `<p>${t('hCross', h.cross.length)}</p>` : `<p class="muted">${t('hRemember')}</p>`);
   // (the same squares for everybody: said once, at the start)
   const sameSpots = (h) => h.at.length <= 4 && h.proofs.every((x) => String([...x.cells].sort()) === String([...h.at].sort()));
   const onlyCould = (h) => t('hOnlyCould', names(h.could), sameSpots(h) ? sqs(h.at) : '');
@@ -303,6 +305,8 @@ export function hintTexts(p, progress) {
     const l = areaLines({ ...h, ...x, outside: false });
     return `${t('hOnlyNot', nameOf(x.i), x.cells.length <= 4 && !sameSpots(h) ? sqs(x.cells) : '')}${l.length > 1 ? `<ul>${l.map((y) => `<li>${y}</li>`).join('')}</ul>` : ` ${l[0]}`}`;
   }
+  // ("Val may be there, but not alone")
+  const joinItem = (h) => (h.joins?.length ? [t('hOnlyJoin', names(h.joins), h.joins.length > 1, joinWith(h.joins.map((j) => (j === victimIdx ? t('hJoinVictim', nameOf(j)) : p.suspects[j].clue ? `“${clueHtml(p.suspects[j].clue)}”` : '')).filter(Boolean), 'and'))] : []);
   const onlyEnd = (h) => `<p><b>${t('hOnlySo', names(h.who), h.at.length > 6 ? t('hYellowN', h.at.length) : sqs(h.at), h.who.length > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
   // "Viggo is not in your notes, but can't be in rows 9 and 10 either: ...": people the hint leaves out, whom the player
   // has no notes for. In short why, or that an earlier hint showed it.
@@ -344,11 +348,12 @@ export function hintTexts(p, progress) {
       return `<p>${cap(voidWhy(h.step))}.</p><p><b>${t('hVoidSo', areas, h.regs.length > 1, outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     }
     if (h.rule === 'only') {
-      const items = h.proofs.map((x) => `<li>${onlyItem(h, x)}</li>`);
-      return `<p>${onlyNeed(h.need)} ${h.proofs.length ? onlyCould(h) : ''}</p>${items.length ? `<ul class="story">${items.join('')}</ul>` : ''}${onlyEnd(h)}`;
+      const items = [...h.proofs.map((x) => onlyItem(h, x)), ...joinItem(h)].map((x) => `<li>${x}</li>`);
+      return `<p>${onlyNeed(h.need)} ${items.length ? onlyCould(h) : ''}</p>${items.length ? `<ul class="story">${items.join('')}</ul>` : ''}${onlyEnd(h)}`;
     }
+    if (h.rule === 'solo') return `<p>${t('hSolo', nameOf(h.q), p.suspects[h.q].clue ? t('hQuote', clueHtml(p.suspects[h.q].clue)) : '')}</p><p><b>${t('hSoloSo', outNames(h), outMany(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     if (h.rule === 'spots') {
-      const l = h.line ? ` ${t('hSpotsLine', lineOne(h.line))}` : '';
+      const l = h.line ? ` ${t('hSpotsLine', lineOne(h.line), h.at.length === 1)}` : '';
       const loose = h.cells.length ? ` ${t('hSpotsLoose', sqs(h.cells), !!h.line, h.cells.length > 1)}` : '';
       return `<p>${onlyNeed(h.need)} ${t('hSpotsAt', h.at.length > 6 ? t('hYellowN', h.at.length) : sqs(h.at))}${l}${loose}</p><p><b>${t('hSpotsSo', outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     }
@@ -357,15 +362,15 @@ export function hintTexts(p, progress) {
         ...o.mates.filter((q) => q.lines.length === 1 && h.lines.includes(q.lines[0])).map((q) => t('hTiedAt', nameOf(q.j), lineNo(h.axis, q.lines[0]))),
         ...(h.lines.includes(o.line) ? [t('hTiedSelf', lineNo(h.axis, o.line))] : [])], 'and')));
       if (h.none.length) items.push(t('hTiedNone', nameOf(h.m), lineNo(h.axis, ...h.none), names(h.group.slice(1)), h.group.length > 2));
-      return `<p>${t('hTiedBy', names(h.group), tiedRefs(h))}</p><ul class="story">${items.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${t('hTiedSo', linesOrOne(h), joinWith(h.group.map(nameOf), h.lines.length > 1 ? 'and' : 'or'), outNames(h), h.lines.length > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+      return `<p>${t('hTiedBy', names(h.group), tiedRefs(h))}</p><ul class="story">${items.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${t('hTiedSo', linesOrOne(h), joinWith(h.group.map(nameOf), h.lines.length > 1 ? 'and' : 'or'), outNames(h), h.lines.length > 1, outMany(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     }
     if (h.rule === 'quota') {
       const items = [...(h.sure.length ? [t('hQuotaSure', names(h.sure), h.sure.length > 1)] : []), ...crowdLines(h).map((x) => `${x} ${t('hQuotaThere', h.max - h.sure.length > crowdLines(h).length)}`)];
       return `<p>${quotaText(h)}</p><ul class="story">${items.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>${t('hQuotaSo', h.max, outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     }
-    if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowdRows', h.lines.length, linesName(h))}</p><p><b>${t('hCrowdSo', linesName(h), outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
-    if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFillRows', regName(h.reg), linesName(h), h.lines.length, t(h.axis ? 'colsWord' : 'rowsWord'))}</p><p><b>${t('hFillSo', regName(h.reg), linesName(h), outNames(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
-    if (h.rule === 'lines') return `<p>${h.tight ? `${cap(tightText(h.tight))}. ` : ''}${t('hGenLines', names(h.group), linesName(h), h.hidden, !!h.tight)}</p><p><b>${t('hGenLinesSo', outNames(h), h.hidden, new Set((h.drop.length ? h.drop : h.out).map((o) => o[0])).size > 1)}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowdRows', h.lines.length, linesName(h))}</p><p><b>${t('hCrowdSo', linesName(h), outNames(h), outMany(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFillRows', regName(h.reg), linesName(h), h.lines.length, t(h.axis ? 'colsWord' : 'rowsWord'))}</p><p><b>${t('hFillSo', regName(h.reg), linesName(h), outNames(h), outMany(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
+    if (h.rule === 'lines') return `<p>${h.tight ? `${cap(tightText(h.tight))}. ` : ''}${t('hGenLines', names(h.group), linesName(h), h.hidden, !!h.tight)}</p><p><b>${t('hGenLinesSo', outNames(h), h.hidden, outMany(h))}</b> ${h.drop.length ? t('hGenGone', h.drop.length) : ''}</p>${remember(h)}`;
     if (h.rule === 'blocks') {
       const items = h.cells.map((x) => {
         const per = [['row', 'hSameRow'], ['col', 'hSameCol'], ['area', 'hSameArea']]
@@ -909,7 +914,7 @@ export function hintTexts(p, progress) {
         case 'support': case 'needed': r = supportWhy(st, j) + asidesText(st); break;
         case 'demand': r = demandWhy(st, j); break;
         case 'role': r = st.holders.length ? t('rRoleTaken', names(st.holders), roleOf(st.role), roleCount(st.role), st.holders.length > 1) : t('rRoleNone', roleOf(st.role)); break;
-        case 'onlyOne': r = t('rOnly', nameOf(st.owner)); break;
+        case 'onlyOne': r = t('rOnly', nameOf(st.owner), p.suspects[st.owner].clue ? t('hQuote', clueHtml(p.suspects[st.owner].clue)) : ''); break;
         case 'alone': r = st.sure === false ? t('rAloneArea', nameOf(st.owner), regName(st.reg)) + asidesText(st) : t('rAloneIn', nameOf(st.owner), regName(st.reg)); break;
         case 'taken': r = t('rTaken', nameOf(st.owner), nameOf(st.other), regName(st.reg), st.sure); break;
         case 'victim': r = t('rVictim', nameOf(victimIdx)); break;

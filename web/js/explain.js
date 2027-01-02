@@ -1309,7 +1309,13 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     h.out = h.wrong.map((w) => w.cell);
   }
   if (!h || !hintBase) return h;
-  const res = (isSmall(h) && chainHint(h, hintBase)) || (h.kind === 'notes' && tidyHint(h, hintBase)) || h;
+  // (a hint about people not noted yet: first a fact about them that follows from the page itself, see early)
+  const first = (x) => { const who = unseenIn(x, hintBase.unseen); return who.size ? hintBase.early(who) : null; };
+  let res = first(h);
+  if (!res) {
+    res = (isSmall(h) && chainHint(h, hintBase)) || (h.kind === 'notes' && tidyHint(h, hintBase)) || h;
+    if (res !== h) res = first(res) || res;
+  }
   // (people the player has no notes for, whom the hint leaves out without a word; in a hint in steps said once)
   if (hintBase.leftOut) {
     const said = new Set();
@@ -1327,6 +1333,22 @@ export function nextHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     }
   }
   return res;
+}
+
+// The people without a single note whom a story of this hint is about, as if the player knew where they can be.
+function unseenIn(h, unseen, who = new Set()) {
+  const add = (j) => { if (j != null && unseen(j)) who.add(j); };
+  const inStory = (tr) => {
+    for (const c of tr?.chain || []) add(c.j);
+    add(tr?.dead?.j);
+    for (const x of tr?.dead?.per || []) add(x.j);
+    add(tr?.branch?.j);
+    (tr?.branch?.cases || []).forEach(inStory);
+  };
+  if (h.kind === 'chain') h.parts.forEach((x) => unseenIn(x, unseen, who));
+  else if (h.kind === 'notes') h.wrong.forEach((w) => inStory(w.trial));
+  else [...(h.trials || []), ...(h.refuted || [])].forEach(inStory);
+  return who;
 }
 
 // "These notes can't be right any more": one or two for this person, one for that one, each for a plain reason. Told
@@ -2179,7 +2201,11 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
       if (n < (low ? 2 : toNote || new Set(off.map(([j]) => j)).size > 1 ? 3 : 5) || read > longest || !sound(g.out)) return;
       // (many squares count, but a line of thought that is easy to follow counts more)
       const gain = n / Math.max(2, read) ** 1.5;
-      if (gain >= 0.3 || low) list.push({ kind: 'general', ...g, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
+      // (squares that are left for nobody: those can get a cross, also when there are no notes to take away)
+      const less = evident.map((set) => new Set(set));
+      for (const [j, r, c] of g.out) less[j].delete(r * C + c);
+      const cross = [...new Set(g.out.map(([, r, c]) => r * C + c))].filter((x) => !xs.has(x) && !solCells.has(x) && !less.some((set) => set.has(x))).map(rc);
+      if (gain >= 0.3 || low) list.push({ kind: 'general', ...g, cross, drop: g.out.filter(([j, r, c]) => noted1(j, r * C + c)), count: n, score: read, gain });
     };
     // a. an area that is full: everybody who does not fit in any more, together
     const now = propagate(p, placed, evident, M);
@@ -2195,6 +2221,13 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     // "these four areas are taken, so the others are the empty ones": everything there at once
     const gone = now.why.flatMap((ws, j) => (placed[j] ? [] : ws.filter((w) => w.tech === 'voids' && w.round === 1 && !w.over).map((w) => ({ j, w }))));
     if (gone.length) add({ rule: 'voids', step: gone[0].w, regs: p.regions.map((g) => g.id).filter((g) => !gone[0].w.occ.some((o) => o.reg === g)), at: [], out: gone.map(({ j, w }) => [j, ...rc(w.cell)]) }, 1.5 + 0.5 * gone[0].w.occ.length);
+    // "Ayla was the only one on a carpet": so nobody else is on any carpet
+    if (!toNote) for (const i of p.suspects.keys()) {
+      const off = now.why.flatMap((ws, j) => (placed[j] ? [] : ws.filter((w) => w.tech === 'onlyOne' && w.owner === i && w.round === 1).map((w) => [j, ...rc(w.cell)])));
+      if (!off.length) continue;
+      const ci = (p.suspects[i].constraints || []).findIndex((k) => exclusive(k) || kids(k).some(exclusive));
+      add({ rule: 'solo', q: i, ci: ci < 0 ? null : ci, at: [...evident[i]].map(rc), out: off }, 1);
+    }
     // everything one person's own clues and those of the others rule out for them at once, over the whole board: one rule
     // ("Cayla can only be on the yellow squares: nowhere else is there anybody who can make her clue come true"),
     // not the same reason area by area
@@ -2500,22 +2533,67 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
         if (out.length) add({ rule: 'quota', need: { kind: 'demand', rule: k ? ruleRef(k) : null, role: k?._role || null, test, min: max }, tasks: tasks || null, max, exact, sure, groups, at, out }, 1.5 + (sure.length > 3 ? 0.5 : 0) + 0.75 * groups.length);
       }
     };
+    // These people can't be the only ones in that area: one of them needs company there that the others don't give (the
+    // victim was with exactly one other, "another man and woman in his room").
+    const cannotFill = (l, reg) => l.some(({ j, at }) => {
+      if (p.suspects[j].victim && l.length !== 2) return true;
+      return needsOf(p, M, rulesFor(p, M))[j].some(({ k }) => {
+        if (k.role && (p.roles || []).some((r) => norm(r.id) === norm(k.role) && isHiddenRole(r)) && M['@' + norm(k.role)] === undefined) return false;
+        const sub = { ...M, '@self': j };
+        return at.every((x) => p.suspects.filter((q, o) => o !== j && [...evident[o]].some((y) => {
+          if ((areaOf(y) === reg) !== l.some((w) => w.j === o)) return false;
+          const a = rc(x);
+          const b = rc(y);
+          if (a[0] === b[0] || a[1] === b[1]) return false;
+          const pos = Array(p.suspects.length).fill(null);
+          pos[j] = a;
+          pos[o] = b;
+          return (!k.role || evalConstraint(p, { type: 'isRole', role: k.role }, o, pos, M)) && (!k.test || evalConstraint(p, k.test, o, pos, sub));
+        })).length < (k.min != null ? k.min : k.n));
+      });
+    });
     const settle = (need, min, can) => {
       if (need.kind !== 'line' && can.length) crowds.push({ kind: 'need', need, n: min, at: p.suspects.map((q, j) => can.find((c) => c.j === j)?.at || []) });
       if (min === 1) reserve(need, can);
-      if (can.length > 5 || can.length < min || Date.now() > until) return;
+      const room = need.kind === 'demand' && min === 1 && need.test.type === 'in' && can.length && can.every(({ at }) => at.every((x) => areaOf(x) === areaOf(can[0].at[0]))) ? areaOf(can[0].at[0]) : null;
+      if (can.length > (room === null ? 5 : 7) || can.length < min || Date.now() > until) return;
       const proofs = [];
       for (const { j, at } of can) {
-        if (placed[j] || at.length > 40 || can.length - proofs.length <= min) continue;
+        if (placed[j] || at.length > 40 || (room === null && can.length - proofs.length <= min)) continue;
         const area = at.every((x) => areaOf(x) === areaOf(at[0])) ? areaOf(at[0]) : null;
+        // (all of it where somebody else was "the only one": that says it, not what would become of that other person)
+        const solo = at.map((x) => now.why[j].find((w) => w.cell === x && w.tech === 'onlyOne' && w.round === 1));
+        if (solo.every((w) => w && w.owner === solo[0].owner)) {
+          proofs.push({ i: j, reg: area, cells: at.map(rc), story: { chain: [], dead: { j, had: [], other: undefined, steps: summarize(solo, rc, now.why) } }, read: 1, out: at.map((x) => [j, ...rc(x)]) });
+          continue;
+        }
         study(j, { area, cells: at, outside: false, use: (story, read) => proofs.push({ i: j, reg: area, cells: at.map(rc), story, read, out: at.map((x) => [j, ...rc(x)]) }) }, [Infinity], null);
       }
-      const left = can.filter(({ j }) => !proofs.some((q) => q.i === j));
+      let left = can.filter(({ j }) => !proofs.some((q) => q.i === j));
+      // ("Val may be there, but never alone: then somebody else is there too, and that can only be Ayla"; also instead
+      // of a longer proof that he can't be there at all)
+      let joins = [];
+      if (room !== null && left.length <= 3) {
+        const readOf = (q) => proofs.find((x) => x.i === q.j)?.read ?? Infinity;
+        const pool = can.filter((q) => !placed[q.j] && readOf(q) > 1 && cannotFill([q], room)).sort((x, y) => readOf(y) - readOf(x));
+        let best = null;
+        for (const set of [[], ...pool.map((q) => [q]), ...pool.flatMap((q, k) => pool.slice(k + 1).map((w) => [q, w]))]) {
+          const rest = left.filter((q) => !set.includes(q));
+          if (rest.length !== min || (set.length > 1 && !cannotFill(set, room))) continue;
+          const read = 1.5 * set.length + proofs.reduce((n, x) => n + (set.some((q) => q.j === x.i) ? 0 : Math.max(1, x.read)), 0);
+          if (!best || read < best.read) best = { read, set, rest };
+        }
+        if (best) {
+          joins = best.set.map(({ j }) => j);
+          left = best.rest;
+          for (let q = proofs.length - 1; q >= 0; q--) if (joins.includes(proofs[q].i)) proofs.splice(q, 1);
+        }
+      }
       if (left.length !== min) return;
       const out = [...proofs.flatMap((q) => q.out), ...left.flatMap(({ j, at }) => (placed[j] ? [] : [...evident[j]].filter((x) => !at.includes(x)).map((x) => [j, ...rc(x)])))];
       if (!left.some(({ j }) => out.some((o) => o[0] === j && counts(j, o[1] * C + o[2])))) return;
       proofs.sort((x, y) => x.read - y.read);
-      add({ rule: 'only', need, who: left.map(({ j }) => j), could: can.map(({ j }) => j), at: left.flatMap(({ at }) => at.map(rc)), proofs, out }, 1 + proofs.reduce((q, x) => q + Math.max(1, x.read), 0), 12);
+      add({ rule: 'only', need, who: left.map(({ j }) => j), could: can.map(({ j }) => j), joins, at: left.flatMap(({ at }) => at.map(rc)), proofs, out }, 1 + 1.5 * joins.length + proofs.reduce((q, x) => q + Math.max(1, x.read), 0), 12);
     };
     if (!toNote) {
       fills();
@@ -2596,14 +2674,32 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
   };
   // "Emilia has only three squares left: note her there." Nothing new, but a better next step than a long story about
   // somebody else while such a person isn't noted at all.
-  const noteFew = () => {
-    if (asked.length >= 3) return null; // (a few times is enough for a player who would rather not)
-    const [i] = todo.filter((j) => !notes[j]?.size && !asked.includes(j) && evident[j].size > 1 && evident[j].size <= 8)
+  // (about: the people the story is about; one of them may have some more squares, for with them noted it can be followed)
+  const noteFew = (about = null) => {
+    if (asked.length >= 3 && !about) return null; // (a few times is enough for a player who would rather not)
+    const [i] = todo.filter((j) => !notes[j]?.size && !asked.includes(j) && evident[j].size > 1 && evident[j].size <= (about?.has(j) ? 16 : 8) && (!about || about.has(j)))
       .sort((a, b) => evident[a].size - evident[b].size);
     if (i === undefined) return null;
     const stay = [...evident[i]].map(rc);
     return { kind: 'general', rule: 'plain', note: true, i, out: [], drop: [], left: stay, stay, count: 0, score: 1 };
   };
+  // For a hint that leans on people the player has not noted anywhere yet ("then nobody can be in the freezer aisle any
+  // more", while five of them could be there as far as the player knows). Better first a fact about those people that
+  // follows from the page itself: who has to be in a room that can't be empty, a row that is somebody's, where somebody
+  // can still be.
+  const early = (about) => {
+    const was = strict;
+    strict = false;
+    const list = generals(false, true);
+    strict = was;
+    const value = (g) => g.count / (2 + g.score);
+    const place = list.filter((g) => g.rule === 'only' && g.who.length === 1 && g.at.length <= 6 && g.score <= 9).sort((a, b) => a.at.length + a.score - b.at.length - b.score)[0];
+    if (place) return place;
+    const wide = list.filter((g) => g.score <= 4 && (g.rule === 'solo' || (['lines', 'blocks', 'spots', 'fills', 'voids', 'full', 'tied'].includes(g.rule) && Math.max(g.cross.length, g.drop.length) >= 3 && !(g.rule === 'spots' && g.at.length < 2))));
+    return wide.sort((a, b) => value(b) - value(a))[0] || noteFact() || noteFew(about);
+  };
+  hintBase.early = early;
+  hintBase.unseen = (j) => !placed[j] && !notes[j]?.size;
   // The shortest story without any split ("suppose Katrijn is there: then nobody can be in the chapel any more"), looked
   // for first: it takes little time, while the searches below can use up all of it on a big puzzle. It is the hint only
   // when they can't settle anybody: a hint that places someone always says more than one square crossed off.
@@ -2660,6 +2756,12 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     if (!found || Math.min(...found.trials.map((tr) => tr.read)) > Math.min(Math.max(LONG_READ, length / 2), length - 3)) return null;
     strict = false;
     return found;
+  };
+  // the squares a hint shows as still possible: what the reasoning has left AND the player has not ruled out yet
+  // (crossed, or left out of the notes); the player's own marks are never wrong here, mistakes are pointed out first
+  const shown = (i) => {
+    const left = [...cand[i]].filter((x) => isOpen(i, x));
+    return (left.length ? left : [...cand[i]]).map(rc);
   };
   // such a step as a hint of its own: the squares with the shortest stories, a handful at most
   const stepHint = (step) => {
@@ -2834,12 +2936,6 @@ function oneHint(p, placed, sol, K = {}, truth = {}, marks = {}) {
     }
   };
   const good = () => options.some((o) => o.score < 1000 && o.kind !== 'narrow');
-  // the squares a hint shows as still possible: what the reasoning has left AND the player has not ruled out yet
-  // (crossed, or left out of the notes); the player's own marks are never wrong here, mistakes are pointed out first
-  const shown = (i) => {
-    const left = [...cand[i]].filter((x) => isOpen(i, x));
-    return (left.length ? left : [...cand[i]]).map(rc);
-  };
   cellTries(1);
   // nobody can be placed with an explanation of reasonable length: then the general rule that clears the most squares,
   // rather than a story about one square, or a long list of them

@@ -885,7 +885,7 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
     }
     if (h.kind === 'general') {
       mark(generalStays(h));
-      mark(h.drop.length ? generalGone(h) : [], 'gone');
+      mark(h.drop.length || (h.cross?.length && !h.note) ? generalGone(h) : [], 'gone');
       if (h.rule === 'lines') return `<p>${t('hGen2Lines', names(h.group), linesName(h), h.hidden, outNames(h))}</p>`;
       if (h.rule === 'spots') return `<p>${onlyNeed(h.need)} ${t('hSpots2')}</p>`;
       if (h.rule === 'tied') return `<p>${t('hTied2', nameOf(h.m), joinWith(h.options.map((o) => String(o.line + 1)), 'or'), names(h.group.slice(1)), h.axis, h.group.length > 2)}</p>`;
@@ -893,7 +893,8 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       if (h.rule === 'voids') return `<p>${t('hVoid2', takenAreas(h.step.occ))}</p>`;
       if (h.rule === 'fills' && h.groups) return `<ul class="story">${crowdLines(h).map((x) => `<li>${x}</li>`).join('')}</ul><p>${t('hCrowd2')}</p>`;
       if (h.rule === 'fills') return `<p>${leastText(h)} ${t('hFill2')}</p>`;
-      if (h.rule === 'only') return `<p>${onlyNeed(h.need)} ${h.proofs.length ? t('hOnly2', names(h.could)) : t('hOnly2One', names(h.who))}</p>`;
+      if (h.rule === 'solo') return `<p>${t('hSolo2', nameOf(h.q))}</p>`;
+      if (h.rule === 'only') return `<p>${onlyNeed(h.need)} ${h.could.length > h.who.length ? t('hOnly2', names(h.could)) : t('hOnly2One', names(h.who))}</p>`;
       if (!h.drop.length) return `<p>${h.note ? `${t('hNote2', who)} ` : ''}${h.whole ? t('hAll2', who) : h.rule === 'area' ? (h.left.length ? t('hFact2Some', who, generalArea(h), h.outside) : t('hFact2', who, generalArea(h), h.outside)) : h.rule === 'full' ? t('hFact2Full', regName(h.reg), names([...new Set(h.out.map((o) => o[0]))])) : t('hFact2Blocks', nameOf(h.q), sqs(h.out.map(([, r, c]) => [r, c]).filter(([r, c], q, a) => a.findIndex((b) => b[0] === r && b[1] === c) === q)))}</p>`;
       return `<p>${h.whole ? t('hAll2', who) : h.rule === 'blocks' ? t('hGen2Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen2Full', regName(h.reg), names([...new Set(h.drop.map((o) => o[0]))])) : t('hGen2Area', who, generalArea(h), h.outside, h.left.length)}</p>`;
     }
@@ -1022,12 +1023,12 @@ export function mountGame(root, p, { settings, onBack, onEdit, onAiCheck, onSolv
       // one line of thought that clears many squares at once
       lookAt();
       if (L === 1) {
-        body = `<p>${h.rule === 'tied' ? t('hTied1', names(h.group), tiedRefs(h)) : h.rule === 'quota' ? t('hQuota1', quotaText(h)) : h.rule === 'voids' ? t('hVoid1', h.step.n, h.step.rule?.text ? t('hQuote', clueHtml(h.step.rule.text)) : '') : h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' || h.rule === 'spots' ? t(h.rule === 'spots' ? 'hSpots1' : 'hOnly1', onlyNeed(h.need)) : h.rule === 'fills' ? (h.groups ? t('hCrowd1', linesName(h)) : t('hFill1', regName(h.reg))) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
-        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only', 'spots', 'fills', 'voids', 'tied', 'quota'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => regionCells(p, x.reg)));
+        body = `<p>${h.rule === 'solo' ? t('hSolo1', nameOf(h.q)) : h.rule === 'tied' ? t('hTied1', names(h.group), tiedRefs(h)) : h.rule === 'quota' ? t('hQuota1', quotaText(h)) : h.rule === 'voids' ? t('hVoid1', h.step.n, h.step.rule?.text ? t('hQuote', clueHtml(h.step.rule.text)) : '') : h.rule === 'plain' ? t('hNotePlain1', who) : h.whole ? t(h.note ? 'hAll1Note' : 'hAll1', who) : h.rule === 'lines' ? t('hGen1Lines', linesName(h), names(h.group), h.hidden) : h.rule === 'only' || h.rule === 'spots' ? t(h.rule === 'spots' ? 'hSpots1' : 'hOnly1', onlyNeed(h.need)) : h.rule === 'fills' ? (h.groups ? t('hCrowd1', linesName(h)) : t('hFill1', regName(h.reg))) : h.note ? t('hNote1', who, generalArea(h), h.outside) : h.rule === 'blocks' ? t('hGen1Blocks', nameOf(h.q)) : h.rule === 'full' ? t('hGen1Full', regName(h.reg)) : t('hGen1Area', who, generalArea(h), h.outside)}</p>`;
+        if (h.rule !== 'plain' && !h.whole) mark(['blocks', 'lines', 'only', 'solo', 'spots', 'fills', 'voids', 'tied', 'quota'].includes(h.rule) ? (h.proofs ? [...h.at, ...h.proofs.flatMap((x) => x.cells)] : h.at) : (h.more || [h]).flatMap((x) => regionCells(p, x.reg)));
       } else {
         body = generalText(h);
         mark(h.note ? h.stay : generalStays(h));
-        mark(h.drop.length ? generalGone(h) : [], 'gone');
+        mark(h.drop.length || (h.cross?.length && !h.note) ? generalGone(h) : [], 'gone');
         const have = prog.known?.['#out'] || [];
         const add = h.out.filter(([j, r, c]) => !have.some(([a, b, d]) => a === j && b === r && d === c));
         if (add.length) learn('#out', [...have, ...add]);
